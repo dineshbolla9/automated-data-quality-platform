@@ -1,0 +1,10 @@
+dataset: products
+description: Product reference data (synthetic demo).
+primary_key: [product_id]
+allow_extra_columns: false
+columns:
+  product_id: {required: true, pattern: '^P\d{4}$'}
+  product_name: {required: true}
+  category: {required: true, allowed_values: [Laptops, Monitors, Accessories, Networking, Software]}
+  unit_price: {type: float, required: true, min: 0.01}
+  active: {type: boolean, required: true}

@@ -1,0 +1,19 @@
+services:
+  api:
+    build: .
+    image: data-quality-platform:latest
+    command: uvicorn dqp.api:app --host 0.0.0.0 --port 8000
+    ports: ["8000:8000"]
+    volumes: [dq-data:/app/data, dq-reports:/app/reports]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+  ui:
+    image: data-quality-platform:latest
+    depends_on: [api]
+    command: streamlit run app/streamlit_app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true --browser.gatherUsageStats=false
+    ports: ["8501:8501"]
+    volumes: [dq-data:/app/data, dq-reports:/app/reports]
+volumes:
+  dq-data:
+  dq-reports:

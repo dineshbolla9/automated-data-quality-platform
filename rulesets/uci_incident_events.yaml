@@ -1,0 +1,57 @@
+dataset: uci_incident_events
+description: >
+  Real-world ruleset for the UCI #498 ServiceNow incident event log (CC BY 4.0).
+  Download with `python scripts/download_uci_incidents.py`.
+null_values: ["", "?"]
+pass_threshold: 99
+columns:
+  number: {required: true, pattern: '^INC\d{7}$'}
+  incident_state:
+    required: true
+    allowed_values: [New, Active, Awaiting User Info, Awaiting Vendor, Awaiting Problem, Awaiting Evidence, Resolved, Closed]
+  active: {type: boolean, required: true}
+  reassignment_count: {type: integer, required: true, min: 0}
+  reopen_count: {type: integer, required: true, min: 0}
+  sys_mod_count: {type: integer, required: true, min: 0}
+  made_sla: {type: boolean, required: true}
+  caller_id: {required: true}
+  opened_by: {severity: low}
+  opened_at: {type: datetime, date_format: "%d/%m/%Y %H:%M", required: true}
+  sys_created_at: {type: datetime, date_format: "%d/%m/%Y %H:%M"}
+  sys_updated_at: {type: datetime, date_format: "%d/%m/%Y %H:%M", required: true}
+  contact_type: {required: true, allowed_values: [Phone, Email, Self service, IVR, Direct opening]}
+  category: {required: true, severity: medium}
+  assignment_group: {severity: low}
+  impact: {required: true, allowed_values: [1 - High, 2 - Medium, 3 - Low]}
+  urgency: {required: true, allowed_values: [1 - High, 2 - Medium, 3 - Low]}
+  priority: {required: true, allowed_values: [1 - Critical, 2 - High, 3 - Moderate, 4 - Low]}
+  knowledge: {type: boolean, required: true}
+  u_priority_confirmation: {type: boolean, required: true}
+  resolved_at: {type: datetime, date_format: "%d/%m/%Y %H:%M"}
+  closed_at: {type: datetime, date_format: "%d/%m/%Y %H:%M", required: true}
+  closed_code: {}
+rules:
+  - type: unique_key
+    id: event_key
+    columns: [number, sys_mod_count, sys_updated_at]
+    severity: high
+    action: Remove the repeated audit event or check the extract for overlapping windows.
+  - type: compare
+    id: resolved_after_opened
+    left: resolved_at
+    operator: ">="
+    right: opened_at
+    description: an incident cannot be resolved before it is opened
+  - type: compare
+    id: updated_after_opened
+    left: sys_updated_at
+    operator: ">="
+    right: opened_at
+    severity: medium
+    description: audit updates should not precede the opened time
+  - type: conditional_required
+    id: resolution_fields
+    when_column: incident_state
+    when_values: [Resolved, Closed]
+    then_required: [resolved_at, closed_code]
+    severity: medium

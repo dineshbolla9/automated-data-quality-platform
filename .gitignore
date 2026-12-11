@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+# generated data and outputs
+data/demo/
+data/real/
+data/uploads/
+data/*.sqlite
+reports/
+.env
+.claude/
+.DS_Store
+.idea/
+.vscode/

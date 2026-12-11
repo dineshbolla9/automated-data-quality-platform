@@ -1,0 +1,5 @@
+# Validate related datasets together so foreign keys can be checked.
+datasets:
+  - {name: customers, path: data/demo/customers.csv, ruleset: rulesets/customers.yaml}
+  - {name: products, path: data/demo/products.csv, ruleset: rulesets/products.yaml}
+  - {name: orders, path: data/demo/orders.csv, ruleset: rulesets/orders.yaml}

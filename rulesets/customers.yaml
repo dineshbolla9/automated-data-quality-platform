@@ -1,0 +1,25 @@
+dataset: customers
+description: Customer master data (synthetic demo).
+primary_key: [customer_id]
+pass_threshold: 98
+columns:
+  customer_id: {required: true, pattern: '^C\d{6,8}$'}
+  first_name: {required: true, max_length: 50}
+  last_name: {required: true, max_length: 50}
+  email: {required: true, format: email, description: Primary contact email}
+  phone: {format: phone, severity: low}
+  postcode: {format: uk_postcode}
+  segment:
+    required: true
+    allowed_values: [Consumer, Small Business, Enterprise]
+  signup_date: {type: date, required: true, min_date: "2015-01-01", not_in_future: true}
+  date_of_birth: {type: date, min_date: "1900-01-01", not_in_future: true}
+  marketing_opt_in: {type: boolean, required: true}
+rules:
+  - type: compare
+    id: dob_before_signup
+    left: date_of_birth
+    operator: "<"
+    right: signup_date
+    description: date of birth must be before the signup date
+    severity: high

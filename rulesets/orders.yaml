@@ -1,0 +1,42 @@
+dataset: orders
+description: Order transactions (synthetic demo).
+primary_key: [order_id]
+pass_threshold: 98
+columns:
+  order_id: {required: true, pattern: '^O\d{7}$'}
+  customer_id: {required: true}
+  product_id: {required: true}
+  order_date: {type: date, required: true, not_in_future: true}
+  ship_date: {type: date}
+  quantity: {type: integer, required: true, min: 1, max: 100}
+  discount_pct: {type: float, min: 0, max: 100}
+  status:
+    required: true
+    allowed_values: [Placed, Shipped, Delivered, Cancelled]
+  cancellation_reason: {}
+rules:
+  - type: compare
+    id: ship_after_order
+    left: ship_date
+    operator: ">="
+    right: order_date
+    description: ship date cannot be before the order date
+  - type: conditional_required
+    id: cancel_reason
+    when_column: status
+    when_values: [Cancelled]
+    then_required: [cancellation_reason]
+    severity: medium
+  - type: foreign_key
+    id: customer_fk
+    column: customer_id
+    reference_dataset: customers
+    reference_column: customer_id
+  - type: foreign_key
+    id: product_fk
+    column: product_id
+    reference_dataset: products
+    reference_column: product_id
+  - type: row_count
+    id: minimum_volume
+    min: 100
