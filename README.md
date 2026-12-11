@@ -261,4 +261,4 @@ by C. A. L. Amaral, M. Fantinato and S. M. Peres, licensed CC BY 4.0
 ([doi:10.24432/C57S4H](https://doi.org/10.24432/C57S4H)). It is downloaded on demand and not
 included in this repository.
 
-Author: Dinesh Bolla.
+Author and maintainer: Dinesh Bolla ([@dineshbolla9](https://github.com/dineshbolla9)).

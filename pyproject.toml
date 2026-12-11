@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Dinesh Bolla" }]
+maintainers = [{ name = "dineshbolla9" }]
 
 [project.scripts]
 dqp = "dqp.cli:main"
