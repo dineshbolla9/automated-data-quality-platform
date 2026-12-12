@@ -51,7 +51,9 @@ def write_report(
     after: ValidationResult | None = None,
 ) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with pd.ExcelWriter(path, engine="xlsxwriter") as xw:
+    # Cell text from the dataset is written as text: "=..." must not become a live formula (formula injection),
+    # and URLs are not turned into links.
+    with pd.ExcelWriter(path, engine="xlsxwriter", engine_kwargs={"options": {"strings_to_formulas": False, "strings_to_urls": False}}) as xw:
         wb = xw.book
         f = {
             "title": wb.add_format({"bold": True, "font_size": 18, "font_color": "#1F3864"}),

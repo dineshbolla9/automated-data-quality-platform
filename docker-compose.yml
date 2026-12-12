@@ -1,3 +1,8 @@
+# Two independent ways to run this project:
+#   docker compose up api ui                     single-user tool: FastAPI + Streamlit
+#   docker compose --profile service up --build  Verenta Data Quality web product (web, api, PostgreSQL, MailHog)
+# The product needs APP_SECRET_KEY and POSTGRES_PASSWORD in .env (see .env.example). The defaults below are for
+# a local machine only: plain HTTP, MailHog catching every e-mail, no TLS. Do not expose it to the internet as is.
 services:
   api:
     build: .
@@ -14,6 +19,68 @@ services:
     command: streamlit run app/streamlit_app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true --browser.gatherUsageStats=false
     ports: ["8501:8501"]
     volumes: [dq-data:/app/data, dq-reports:/app/reports]
+  db:
+    profiles: [service]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: dq
+      POSTGRES_DB: dq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    ports:
+      - "127.0.0.1:55434:5432"   # for scripts/dev_service.sh and the tests; local only
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dq -d dq"]
+      interval: 5s
+      retries: 20
+
+  mail:
+    profiles: [service]
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      - "127.0.0.1:8027:8025"   # inbox for verification and invitation e-mails (local only)
+
+  service-api:
+    profiles: [service]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+    image: verenta-data-quality-api:latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_DATABASE_URL: postgresql+psycopg://dq:${POSTGRES_PASSWORD:-}@db:5432/dq
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3200}
+      APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-false}
+      APP_TRUSTED_PROXY: "true"
+      APP_SMTP_HOST: ${APP_SMTP_HOST:-mail}
+      APP_SMTP_PORT: ${APP_SMTP_PORT:-1025}
+      APP_SMTP_FROM: ${APP_SMTP_FROM:-no-reply@localhost}
+      APP_SMTP_USERNAME: ${APP_SMTP_USERNAME:-}
+      APP_SMTP_PASSWORD: ${APP_SMTP_PASSWORD:-}
+      APP_SMTP_STARTTLS: ${APP_SMTP_STARTTLS:-false}
+      DQ_MAX_UPLOAD_MB: ${DQ_MAX_UPLOAD_MB:-50}
+    volumes:
+      - tenant-data:/app/data/tenants
+
+  service-web:
+    profiles: [service]
+    build:
+      context: web
+      args:
+        API_INTERNAL_URL: http://service-api:8000
+    image: verenta-data-quality-web:latest
+    depends_on:
+      - service-api
+    ports:
+      - "127.0.0.1:3200:3000"
+
 volumes:
   dq-data:
   dq-reports:
+  pg-data:
+  tenant-data:

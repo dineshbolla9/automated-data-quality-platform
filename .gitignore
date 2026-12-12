@@ -10,6 +10,7 @@ dist/
 data/demo/
 data/real/
 data/uploads/
+data/tenants/
 data/*.sqlite
 reports/
 .env

@@ -26,11 +26,20 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["dqp", "saas_core", "tests"]
+
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S"]
+"tests/**" = ["S", "B", "RUF059"]
+"packages/*/tests/*" = ["S", "B", "RUF059"]
+"migrations/versions/*" = ["E501", "UP", "I", "RUF", "W291"]
+"src/dqp/service/api.py" = ["B008"]
+"packages/saas-core/src/saas_core/*.py" = ["B008"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = ["slow: large-file performance tests", "real: needs the downloaded UCI dataset"]
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`:DeprecationWarning"]

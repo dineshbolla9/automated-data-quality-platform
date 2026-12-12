@@ -130,6 +130,36 @@ python scripts/download_uci_incidents.py   # 44 MB, checksum verified, saved to 
 dqp validate data/real/incident_event_log.csv --ruleset rulesets/uci_incident_events.yaml
 ```
 
+## Web product (multi-tenant, runs locally)
+
+A web application on the same validation engine, for teams: accounts with e-mail verification, organisations with roles, one
+workspace per dataset, versioned rulesets, background checks, run history, downloadable reports and an audit log. Uploaded
+originals are kept read-only and are never modified.
+
+```bash
+cp .env.example .env   # then set POSTGRES_PASSWORD and APP_SECRET_KEY (openssl rand -hex 32)
+docker compose --profile service up -d --build db mail service-api service-web
+```
+
+Open http://localhost:3200, create an account, and confirm it from the local mail inbox at http://localhost:8027.
+**Create sample workspace** then checks a synthetic customer file with injected problems.
+
+```mermaid
+flowchart LR
+  B[Browser] --> W[Next.js web app]
+  W -->|"/api proxy, HttpOnly cookie"| A[FastAPI service]
+  A --> P[(PostgreSQL: accounts, rules, runs, audit)]
+  A --> F[(Tenant files: read-only originals, reports)]
+  A --> K[Background worker] --> E[Validation engine]
+  A --> M[SMTP / MailHog]
+```
+
+![Checks in the web app](docs/screenshots/web_checks.png)
+![Issues traced to source rows](docs/screenshots/web_issues.png)
+
+**Status:** tested locally (API tests on PostgreSQL and a browser test in CI). It is **not hosted anywhere**, has no billing,
+has not had an independent security audit, and rate limiting is per process. It is not ready to expose to the internet as is.
+
 ## Results
 
 All figures below come from runs in this repository on a MacBook (Apple M4, 16 GB).
@@ -222,13 +252,12 @@ make test                 # or: pytest
 pytest -m "not slow"      # skip the 200k-row performance test
 ```
 
-61 tests: configuration validation, every check type, ground-truth precision and recall,
-null and empty-file edge cases, Excel/CSV/JSON outputs, the safe-fix before/after
-comparison, the guarantee that inputs are never overwritten, history and regression
-checks, API endpoints (including upload limits and path validation), the Streamlit app
-(AppTest), a 200,000-row file, and the real UCI dataset (skipped if not downloaded).
-CI runs lint, tests, an end-to-end batch, the quality-gate exit code, `pip-audit` and a
-Docker build.
+72 Python tests (engine and web service) plus 28 tests of the shared accounts and permissions package and 2 browser tests.
+They cover configuration validation, every check type, ground-truth precision and recall, null and empty-file edge cases,
+report outputs (including spreadsheet formula injection), the safe-fix before/after comparison, the guarantee that inputs are
+never overwritten, history and regression checks, both APIs, tenant isolation, the Streamlit app, a 200,000-row file and the
+real UCI dataset (skipped if not downloaded). Web service tests need PostgreSQL and are skipped with a message without it.
+CI runs lint, tests, migrations, `pip-audit`, `npm audit`, Docker builds and the browser tests against the running stack.
 
 ## Project layout
 
@@ -247,10 +276,15 @@ docs/           architecture, rule reference, performance results, screenshots
   would need chunked or out-of-core validation (for example DuckDB or Polars lazy frames).
 - Rules apply within a dataset or between datasets by key. There is no statistical drift
   detection (for example distribution shifts between runs) beyond rule pass rates.
-- History is a local SQLite file; a shared deployment would use PostgreSQL.
-- The API has no authentication and is intended for local or trusted-network use.
+- In the command-line and Streamlit tool, history is a local SQLite file; the web product stores it in PostgreSQL.
+- The single-user API (`dqp.api`) has no authentication and is intended for local or trusted-network use. Use the web
+  product when accounts and permissions are needed.
 - The UK postcode and phone formats are pragmatic regular expressions, not full validation
   against reference data.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), the [roadmap](ROADMAP.md) and the [security policy](SECURITY.md).
 
 ## Data and licence
 
