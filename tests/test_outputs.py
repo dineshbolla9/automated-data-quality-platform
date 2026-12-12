@@ -130,3 +130,17 @@ def test_unsupported_and_missing_files(tmp_path):
         read_dataset(tmp_path / "x.docx")
     with pytest.raises(FileNotFoundError):
         read_dataset(tmp_path / "missing.csv")
+
+
+def test_excel_report_writes_cell_text_as_text_not_formulas(tmp_path):
+    """A value such as =HYPERLINK(...) in the data must reach the report as text (no formula injection)."""
+    (tmp_path / "in").mkdir()
+    src = tmp_path / "in" / "people.csv"
+    pd.DataFrame({"id": ["1", "2"], "email": ['=HYPERLINK("http://example.invalid","x")', "a@example.com"]}).to_csv(src, index=False)
+    rules = tmp_path / "people.yaml"
+    rules.write_text("dataset: people\ncolumns:\n  id: {type: integer, required: true}\n  email: {format: email}\n", encoding="utf-8")
+    out = run_file(src, rules, tmp_path / "out")
+    wb = load_workbook(out.report_path)
+    cells = [c for ws in wb.worksheets for row in ws.iter_rows() for c in row if isinstance(c.value, str) and "HYPERLINK" in c.value]
+    assert cells, "the bad value should appear in the report"
+    assert all(c.data_type != "f" for c in cells)
