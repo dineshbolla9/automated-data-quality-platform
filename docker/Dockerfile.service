@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+# Verenta Data Quality: multi-tenant API and background worker (FastAPI). Migrations run on start.
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    DQ_DATA_DIR=/app/data/tenants
+
+WORKDIR /app
+
+COPY requirements.txt requirements-service.txt ./
+COPY packages/saas-core ./packages/saas-core
+RUN sed -i 's#^-e ./packages/saas-core.*#./packages/saas-core#' requirements-service.txt \
+ && pip install -r requirements-service.txt
+
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-deps -e .
+
+COPY alembic.ini ./
+COPY migrations ./migrations
+COPY rulesets ./rulesets
+
+RUN useradd --create-home appuser && mkdir -p /app/data/tenants && chown -R appuser /app
+USER appuser
+
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"
+
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn dqp.service.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
