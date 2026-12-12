@@ -1,0 +1,14 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    attributes: {label: What happened, description: "What you did, what you expected and what you saw."}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: Steps to reproduce, description: "Commands or clicks. Use sample data, never real personal data."}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Environment, placeholder: "OS, Python or Node version, commit"}
+  - type: textarea
+    attributes: {label: Logs, render: text, description: "Remove secrets and personal data first."}
