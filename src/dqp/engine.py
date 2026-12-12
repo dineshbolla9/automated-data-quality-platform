@@ -58,7 +58,26 @@ FORMATS = {
     "phone": r"^\+?[0-9][0-9 ()-]{6,18}[0-9]$",
     "url": r"^https?://[^\s/$.?#].[^\s]*$",
     "uuid": r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+    # Structure only (ISO 13616): country code, check digits, 11-30 alphanumerics.
+    # The mod-97 checksum is applied on top in _iban_valid.
+    "iban": r"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$",
 }
+
+
+def _iban_valid(value: str) -> bool:
+    """ISO 13616 IBAN check: structure plus the ISO 7064 mod-97-10 checksum.
+
+    ``value`` must already be upper-cased with spaces removed. Per-country
+    lengths are not enforced; the checksum catches single-character errors
+    and almost all transpositions.
+    """
+    if not re.fullmatch(FORMATS["iban"], value):
+        return False
+    rearranged = value[4:] + value[:4]
+    digits = "".join(str(int(ch, 36)) for ch in rearranged)
+    return int(digits) % 97 == 1
+
+
 BOOL_TEXT = {"true": True, "false": False, "yes": True, "no": False, "y": True, "n": False, "1": True, "0": False, "t": True, "f": False}
 
 ISSUE_COLUMNS = ["source_row", "column", "value", "rule_id", "rule_type", "category", "dimension", "severity", "message", "suggested_action"]
@@ -321,8 +340,13 @@ def _column_checks(df: pd.DataFrame, present: pd.DataFrame, rs: RuleSet, parsed:
         if spec.format or spec.pattern:
             pattern = FORMATS[spec.format] if spec.format else spec.pattern
             label = spec.format or f"pattern {spec.pattern}"
-            text = stripped if spec.format != "uk_postcode" else stripped.str.upper()
-            bad = has & ~text.str.fullmatch(pattern, flags=0 if spec.format != "email" else re.IGNORECASE, na=False)
+            if spec.format == "iban":
+                # IBANs are commonly printed in groups of four; compare them compact and upper-case.
+                text = stripped.str.replace(" ", "", regex=False).str.upper()
+                bad = has & ~text.map(lambda v: isinstance(v, str) and _iban_valid(v)).astype(bool)
+            else:
+                text = stripped if spec.format != "uk_postcode" else stripped.str.upper()
+                bad = has & ~text.str.fullmatch(pattern, flags=0 if spec.format != "email" else re.IGNORECASE, na=False)
             c.add(
                 rule_id=f"{name}.format",
                 rule_type="format",

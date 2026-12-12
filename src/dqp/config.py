@@ -27,7 +27,7 @@ class Severity(StrEnum):
 SEVERITY_WEIGHT = {Severity.CRITICAL: 4, Severity.HIGH: 3, Severity.MEDIUM: 2, Severity.LOW: 1}
 
 ColumnType = Literal["string", "integer", "float", "boolean", "date", "datetime"]
-NamedFormat = Literal["email", "uk_postcode", "phone", "url", "uuid"]
+NamedFormat = Literal["email", "uk_postcode", "phone", "url", "uuid", "iban"]
 
 
 class _Strict(BaseModel):

@@ -17,7 +17,7 @@ columns:
     unique: true
     allowed_values: [A, B]       # unexpected category detection
     case_sensitive: true
-    format: email | uk_postcode | phone | url | uuid
+    format: email | uk_postcode | phone | url | uuid | iban
     pattern: '^C\d{6,8}$'        # regular expression, full match
     min: 0                       # numeric range
     max: 100
@@ -55,6 +55,9 @@ rules:
 ```
 
 Every table rule accepts `id`, `severity` and `action` (custom corrective action text).
+`iban` ignores spaces and letter case, checks the ISO 13616 structure (country code, two check digits,
+11–30 letters or digits) and the mod-97 checksum. Country-specific lengths are not checked.
+
 Null values never fail format, range or compare checks; they are reported once by `required`.
 A foreign key whose reference dataset was not supplied is reported as SKIPPED, not passed.
 
