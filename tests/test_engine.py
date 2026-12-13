@@ -135,3 +135,48 @@ rules:
     )
     r = validate(df, rs)
     assert sorted(r.issues["rule_id"]) == ["c.reason", "order"]
+
+
+IBAN_SPEC = """
+dataset: t
+columns:
+  id: {required: true}
+  iban: {format: iban}
+"""
+
+PUBLISHED_IBANS = [
+    "GB82 WEST 1234 5698 7654 32",
+    "DE89370400440532013000",
+    "fr1420041010050500013m02606",
+    "NL91 ABNA 0417 1643 00",
+    "ES9121000418450200051332",
+]
+
+
+def test_valid_published_ibans_pass_with_spaces_and_case_ignored():
+    df = frame([{"id": str(i), "iban": value} for i, value in enumerate(PUBLISHED_IBANS)])
+    r = validate(df, ruleset_from_text(IBAN_SPEC))
+    assert r.issues.empty
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "GB82 WEST 1234 5698 7654 33",  # check digits wrong
+        "DE89 3704 0044 0532 0130",  # a digit dropped
+        "GB82WEST12345698765432X",  # extra character
+        "1234567890123456",  # no country prefix
+        "GB82-WEST-1234-5698-7654-32",  # wrong separators
+        "ABC",
+    ],
+)
+def test_invalid_ibans_are_flagged(bad):
+    good = {"id": "1", "iban": "GB82 WEST 1234 5698 7654 32"}
+    r = validate(frame([good, {"id": "2", "iban": bad}]), ruleset_from_text(IBAN_SPEC))
+    assert set(r.issues["rule_id"]) == {"iban.format"}
+    assert r.issues["source_row"].tolist() == [3]
+
+
+def test_empty_iban_is_left_to_the_required_rule():
+    r = validate(frame([{"id": "1", "iban": ""}]), ruleset_from_text(IBAN_SPEC))
+    assert r.issues.empty

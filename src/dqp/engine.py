@@ -58,7 +58,17 @@ FORMATS = {
     "phone": r"^\+?[0-9][0-9 ()-]{6,18}[0-9]$",
     "url": r"^https?://[^\s/$.?#].[^\s]*$",
     "uuid": r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+    "iban": r"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$",
 }
+
+
+def iban_checksum_ok(value: str) -> bool:
+    """ISO 13616 mod-97 check: move the first four characters to the end, turn letters into 10..35, remainder must be 1."""
+    rearranged = value[4:] + value[:4]
+    digits = "".join(str(int(char, 36)) for char in rearranged)
+    return int(digits) % 97 == 1
+
+
 BOOL_TEXT = {"true": True, "false": False, "yes": True, "no": False, "y": True, "n": False, "1": True, "0": False, "t": True, "f": False}
 
 ISSUE_COLUMNS = ["source_row", "column", "value", "rule_id", "rule_type", "category", "dimension", "severity", "message", "suggested_action"]
@@ -321,8 +331,14 @@ def _column_checks(df: pd.DataFrame, present: pd.DataFrame, rs: RuleSet, parsed:
         if spec.format or spec.pattern:
             pattern = FORMATS[spec.format] if spec.format else spec.pattern
             label = spec.format or f"pattern {spec.pattern}"
-            text = stripped if spec.format != "uk_postcode" else stripped.str.upper()
-            bad = has & ~text.str.fullmatch(pattern, flags=0 if spec.format != "email" else re.IGNORECASE, na=False)
+            text = stripped if spec.format not in ("uk_postcode", "iban") else stripped.str.upper()
+            if spec.format == "iban":
+                text = text.str.replace(" ", "", regex=False)
+            matches = text.str.fullmatch(pattern, flags=0 if spec.format != "email" else re.IGNORECASE, na=False)
+            if spec.format == "iban":
+                shaped = text.where(matches, "")
+                matches = matches & shaped.map(lambda candidate: bool(candidate) and iban_checksum_ok(candidate))
+            bad = has & ~matches
             c.add(
                 rule_id=f"{name}.format",
                 rule_type="format",

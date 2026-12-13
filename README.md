@@ -29,7 +29,7 @@ This platform makes the checks declarative and repeatable:
 | Area | What is implemented |
 |---|---|
 | Profiling | inferred type and type conformity, nulls, distinct and uniqueness, top values, category lists, character patterns, numeric statistics with IQR outliers, date ranges, candidate keys, duplicate rows, and a draft ruleset (`dqp profile --suggest`) |
-| Validation | declared schema (missing/extra columns), types via Pandera, required, unique, allowed values (with case/whitespace variant detection), email / UK postcode / phone / URL / UUID formats, regex patterns, length, numeric and date ranges, future dates, composite primary keys, duplicate business keys, cross-column business rules, conditional required fields, referential integrity across datasets, row-count bounds |
+| Validation | declared schema (missing/extra columns), types via Pandera, required, unique, allowed values (with case/whitespace variant detection), email / UK postcode / phone / URL / UUID / IBAN formats, regex patterns, length, numeric and date ranges, future dates, composite primary keys, duplicate business keys, cross-column business rules, conditional required fields, referential integrity across datasets, row-count bounds |
 | Scoring | severity-weighted score (0–100), scores per quality dimension (completeness, uniqueness, validity, consistency, integrity), clean-row rate, PASS/FAIL gate |
 | Reporting | Excel report with 12 sheets, `exceptions.csv`, `summary.json` |
 | Automation | CLI, batch manifests, structured JSON logging, exit code 2 for a failed quality gate (for CI pipelines), FastAPI upload endpoints, Streamlit UI |
@@ -280,7 +280,7 @@ docs/           architecture, rule reference, performance results, screenshots
 - The single-user API (`dqp.api`) has no authentication and is intended for local or trusted-network use. Use the web
   product when accounts and permissions are needed.
 - The UK postcode and phone formats are pragmatic regular expressions, not full validation
-  against reference data.
+  against reference data. The IBAN format checks structure and the mod-97 check digits, not the per-country length.
 
 ## Contributing
 

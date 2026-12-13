@@ -17,7 +17,7 @@ columns:
     unique: true
     allowed_values: [A, B]       # unexpected category detection
     case_sensitive: true
-    format: email | uk_postcode | phone | url | uuid
+    format: email | uk_postcode | phone | url | uuid | iban
     pattern: '^C\d{6,8}$'        # regular expression, full match
     min: 0                       # numeric range
     max: 100
@@ -53,6 +53,8 @@ rules:
     id: minimum_volume
     min: 100
 ```
+
+The `iban` format ignores spaces and case, then checks the general IBAN structure (2 letters, 2 digits, 11 to 30 letters or digits) and the ISO 7064 mod-97 check digits. It does not check the per-country length or the bank code.
 
 Every table rule accepts `id`, `severity` and `action` (custom corrective action text).
 Null values never fail format, range or compare checks; they are reported once by `required`.
