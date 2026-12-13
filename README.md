@@ -29,7 +29,7 @@ This platform makes the checks declarative and repeatable:
 | Area | What is implemented |
 |---|---|
 | Profiling | inferred type and type conformity, nulls, distinct and uniqueness, top values, category lists, character patterns, numeric statistics with IQR outliers, date ranges, candidate keys, duplicate rows, and a draft ruleset (`dqp profile --suggest`) |
-| Validation | declared schema (missing/extra columns), types via Pandera, required, unique, allowed values (with case/whitespace variant detection), email / UK postcode / phone / URL / UUID formats, regex patterns, length, numeric and date ranges, future dates, composite primary keys, duplicate business keys, cross-column business rules, conditional required fields, referential integrity across datasets, row-count bounds; optional chunked mode (`--chunk-size`) validates csv/tsv/Parquet/jsonl files larger than memory with identical results (see [docs/chunked_validation.md](docs/chunked_validation.md)) |
+| Validation | declared schema (missing/extra columns), types via Pandera, required, unique, allowed values (with case/whitespace variant detection), email / UK postcode / phone / URL / UUID formats, regex patterns, length, numeric and date ranges, future dates, composite primary keys, duplicate business keys, cross-column business rules, conditional required fields, referential integrity across datasets, row-count bounds |
 | Scoring | severity-weighted score (0–100), scores per quality dimension (completeness, uniqueness, validity, consistency, integrity), clean-row rate, PASS/FAIL gate |
 | Reporting | Excel report with 12 sheets, `exceptions.csv`, `summary.json` |
 | Automation | CLI, batch manifests, structured JSON logging, exit code 2 for a failed quality gate (for CI pipelines), FastAPI upload endpoints, Streamlit UI |
@@ -99,7 +99,6 @@ Reports are written to `reports/<dataset>/<timestamp>_<run_id>/`.
 ```bash
 dqp profile data/demo/customers.csv --suggest drafts/customers.yaml   # profile + draft ruleset
 dqp validate data/demo/customers.csv --ruleset rulesets/customers.yaml --clean
-dqp validate data/big.csv --ruleset rulesets/big.yaml --chunk-size 50000   # stream a file larger than memory
 dqp validate data/demo/orders.csv --ruleset rulesets/orders.yaml \
     --ref customers=data/demo/customers.csv --ref products=data/demo/products.csv \
     --fail-on-error                                                    # exit code 2 on FAIL
@@ -220,8 +219,7 @@ Synthetic customer files, about 1 % invalid emails and 1 % unexpected categories
 | 1,000,000 | 106.6 | 1.52 | 1.09 | 2.71 | 3.03 | 1.23 |
 
 Peak memory for the 1 M-row run was about 2.5 GB, because the whole file is held in memory
-as text. Larger files can use chunked validation (`--chunk-size`), which streams the input
-and produces identical results (see limitations and `docs/chunked_validation.md`).
+as text. Larger files would need chunked validation (see limitations).
 
 ## Excel report
 
@@ -264,7 +262,6 @@ the Streamlit app (AppTest), a 200,000-row file and the real UCI dataset (skippe
 downloaded). Web service tests need PostgreSQL and are skipped with a message without it.
 CI runs lint, tests, migrations, pip-audit, npm audit, Docker builds and the browser tests
 against the running stack.
-
 ## Project layout
 
 ```
@@ -278,11 +275,8 @@ docs/           architecture, rule reference, performance results, screenshots
 
 ## Limitations and next steps
 
-- Profiling the whole file, safe-fix remediation and the Excel report still work in memory
-  (the exception list itself is materialised). Validation itself has a chunked mode
-  (`--chunk-size`, csv/tsv/Parquet/jsonl) that streams files larger than memory; see
-  [docs/chunked_validation.md](docs/chunked_validation.md) for its memory bounds. xlsx and
-  json-array inputs are not chunkable and use the in-memory reader.
+- The whole file is loaded into memory; validating files much larger than about 1–2 GB
+  would need chunked or out-of-core validation (for example DuckDB or Polars lazy frames).
 - Rules apply within a dataset or between datasets by key. There is no statistical drift
   detection (for example distribution shifts between runs) beyond rule pass rates.
 - In the command-line and Streamlit tool, history is a local SQLite file; the web product stores it in PostgreSQL.
