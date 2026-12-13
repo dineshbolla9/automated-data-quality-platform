@@ -234,6 +234,7 @@ the Streamlit app (AppTest), a 200,000-row file and the real UCI dataset (skippe
 downloaded). Web service tests need PostgreSQL and are skipped with a message without it.
 CI runs lint, tests, migrations, pip-audit, npm audit, Docker builds and the browser tests
 against the running stack.
+
 ## Project layout
 
 ```

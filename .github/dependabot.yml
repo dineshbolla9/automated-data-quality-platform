@@ -18,6 +18,7 @@ updates:
       # Remove once it supports 2.1.
       - dependency-name: "sqlalchemy"
         versions: [">=2.1"]
+    groups:
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: npm
