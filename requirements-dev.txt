@@ -3,5 +3,5 @@ pytest==9.2.0
 pytest-asyncio==1.5.0
 httpx==0.29.0
 ruff==0.17.7
-pip-audit==2.10.0
+pip-audit==2.10.1
 playwright==1.66.0   # tests/e2e and scripts/capture_screenshots.py
