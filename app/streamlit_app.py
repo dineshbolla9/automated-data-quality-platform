@@ -51,6 +51,12 @@ def bar(labels, values, color=BLUE, fmt="{:,.0f}", height=260, x_range=None):
 
 
 rulesets = {p.stem: p for p in sorted(RULESET_DIR.glob("*.yaml")) if not p.stem.endswith("manifest")}
+if not (DEMO_DIR.exists() and any(DEMO_DIR.glob("*.csv"))):
+    # Hosted deployments (e.g. Streamlit Community Cloud) start from a clean checkout with no
+    # generated data, so build the synthetic demo datasets on first load.
+    from dqp.demo_data import generate
+
+    generate(DEMO_DIR)
 demo_files = {p.stem: p for p in sorted(DEMO_DIR.glob("*.csv"))} if DEMO_DIR.exists() else {}
 
 with st.sidebar:
