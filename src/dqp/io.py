@@ -8,7 +8,9 @@ every output (reports, cleaned copies) goes to a separate directory.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +21,9 @@ log = logging.getLogger(__name__)
 SUPPORTED = {".csv", ".tsv", ".xlsx", ".parquet", ".json", ".jsonl"}
 # Spreadsheet-style files have a header row, so data row i is line/row i + 2.
 HEADER_OFFSET = {".csv": 2, ".tsv": 2, ".xlsx": 2, ".parquet": 1, ".json": 1, ".jsonl": 1}
+# Formats that can be streamed in chunks without loading the whole file.
+# (.xlsx and .json arrays have no streaming reader here and stay in-memory.)
+CHUNKABLE = {".csv", ".tsv", ".parquet", ".jsonl"}
 
 
 @dataclass(frozen=True)
@@ -77,7 +82,114 @@ def read_dataset(path: str | Path, name: str | None = None, engine: str = "panda
     return LoadedDataset(name or path.stem, path, df, file_sha256(path), offset, reference, elapsed)
 
 
+def _check_chunkable(path: Path, chunk_size: int) -> str:
+    if chunk_size is None or int(chunk_size) < 1:
+        raise ValueError(f"chunk_size must be a positive integer, got {chunk_size!r}")
+    suffix = path.suffix.lower()
+    if suffix not in SUPPORTED:
+        raise ValueError(f"unsupported file type {suffix!r}; supported: {sorted(SUPPORTED)}")
+    if suffix not in CHUNKABLE:
+        raise ValueError(f"{suffix} files cannot be read in chunks; use the in-memory reader for this format (chunkable: {sorted(CHUNKABLE)})")
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    return suffix
+
+
+def dataset_columns(path: str | Path) -> list[str]:
+    """Column names of a chunkable dataset, read from the header/schema only (no data rows)."""
+    path = Path(path)
+    suffix = _check_chunkable(path, 1)
+    if suffix in {".csv", ".tsv"}:
+        sep = "\t" if suffix == ".tsv" else ","
+        cols = pd.read_csv(path, sep=sep, nrows=0, dtype=str, keep_default_na=False).columns
+    elif suffix == ".parquet":
+        import pyarrow.parquet as pq
+
+        cols = pq.ParquetFile(path).schema_arrow.names
+    else:  # .jsonl: keys of the first non-empty line
+        cols = []
+        with path.open(encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    cols = list(json.loads(line).keys())
+                    break
+    return [str(c).strip() for c in cols]
+
+
+def iter_dataset_chunks(path: str | Path, chunk_size: int = 50_000, columns: list[str] | None = None) -> Iterator[pd.DataFrame]:
+    """Yield a dataset as text chunks of at most `chunk_size` rows, without loading it whole.
+
+    Each chunk carries a global 0-based row index (first data row = 0), so
+    `index + row_offset` is the source-row reference used by the validator,
+    exactly as for `read_dataset`. A header-only file yields a single empty
+    chunk with the right columns, so schema checks still run. Only the
+    chunkable formats (.csv/.tsv/.parquet/.jsonl) are supported.
+    """
+    path = Path(path)
+    suffix = _check_chunkable(path, chunk_size)
+    start_row = 0
+    yielded = False
+    if suffix in {".csv", ".tsv"}:
+        sep = "\t" if suffix == ".tsv" else ","
+        reader = pd.read_csv(path, sep=sep, dtype=str, keep_default_na=False, chunksize=int(chunk_size), usecols=columns)
+        for raw in reader:
+            df = _as_text(raw)
+            df.index = pd.RangeIndex(start_row, start_row + len(df))
+            start_row += len(df)
+            yielded = True
+            yield df
+    elif suffix == ".parquet":
+        import pyarrow.parquet as pq
+
+        pf = pq.ParquetFile(path)
+        for batch in pf.iter_batches(batch_size=int(chunk_size), columns=columns):
+            df = _as_text(batch.to_pandas())
+            df.index = pd.RangeIndex(start_row, start_row + len(df))
+            start_row += len(df)
+            yielded = True
+            yield df
+    else:  # .jsonl
+        records: list[dict] = []
+        with path.open(encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                rec = json.loads(line)
+                records.append({k: rec.get(k, "") for k in columns} if columns is not None else rec)
+                if len(records) >= int(chunk_size):
+                    df = _as_text(pd.DataFrame(records))
+                    df.index = pd.RangeIndex(start_row, start_row + len(df))
+                    start_row += len(df)
+                    records = []
+                    yielded = True
+                    yield df
+        if records:
+            df = _as_text(pd.DataFrame(records))
+            df.index = pd.RangeIndex(start_row, start_row + len(df))
+            yielded = True
+            yield df
+    if not yielded:
+        cols = dataset_columns(path) if columns is None else [str(c).strip() for c in columns]
+        yield _as_text(pd.DataFrame({c: pd.Series([], dtype=object) for c in cols}))
+
+
+def collect_reference_keys(path: str | Path, column: str, chunk_size: int = 50_000) -> set[str]:
+    """Distinct stripped values of one column, collected chunk by chunk (foreign-key reference set).
+
+    Memory is proportional to the number of distinct values, not the file size.
+    """
+    path = Path(path)
+    if str(column).strip() not in dataset_columns(path):
+        raise ValueError(f"column {column!r} not found in {path} (columns: {dataset_columns(path)})")
+    keys: set[str] = set()
+    for chunk in iter_dataset_chunks(path, chunk_size, columns=[column]):
+        if len(chunk):
+            keys.update(chunk[column].astype(str).str.strip().tolist())
+    return keys
+
+
 def _as_text(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.reset_index(drop=True)  # callers may pass chunks with a global index; alignment must not shift rows
     out = pd.DataFrame(index=pd.RangeIndex(len(df)))
     for col in df.columns:
         s = df[col]
