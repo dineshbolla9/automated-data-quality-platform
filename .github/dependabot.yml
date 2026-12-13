@@ -13,6 +13,11 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 3
+    ignore:
+      # fastapi-users-db-sqlalchemy 7.0.0 requires SQLAlchemy < 2.1 (see requirements-service.txt).
+      # Remove once it supports 2.1.
+      - dependency-name: "sqlalchemy"
+        versions: [">=2.1"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
