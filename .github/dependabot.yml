@@ -26,6 +26,12 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 3
+    ignore:
+      # typescript-eslint (via eslint-config-next) does not support TypeScript 7.
+      # Remove once typescript-eslint supports TS >= 7:
+      # https://github.com/typescript-eslint/typescript-eslint/issues/10940
+      - dependency-name: "typescript"
+        versions: [">=7"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
