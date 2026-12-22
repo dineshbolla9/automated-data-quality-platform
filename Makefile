@@ -19,5 +19,6 @@ benchmark:
 	$(BIN)/python scripts/benchmark.py
 docker:
 	docker compose up --build
-audit:
-	$(BIN)/pip-audit -r requirements.txt
+audit:  # same as CI; see docs/security-exceptions.md for the one documented exception
+	$(BIN)/python scripts/check_security_exceptions.py
+	$(BIN)/pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940

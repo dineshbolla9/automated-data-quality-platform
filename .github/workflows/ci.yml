@@ -62,9 +62,10 @@ jobs:
           test $? -eq 2
       - name: Dependency vulnerability audit
         run: |
-          # Temporary, documented exception: Pillow 13.0.0 is the newest version available
-          # from the configured package index. This project does not call Pillow ImageMath;
-          # remove this exception as soon as a patched release is installable.
+          # One temporary, documented exception (docs/security-exceptions.md): no patched Pillow
+          # release exists yet. The guard fails this step when one appears, or when any other
+          # vulnerability ID is ignored.
+          python scripts/check_security_exceptions.py
           pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
           pip-audit -r <(grep -v -E '^-(e|r) ' requirements-service.txt)
 
