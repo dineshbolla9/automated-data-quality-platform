@@ -1,5 +1,9 @@
 # Automated Data Quality Platform
 
+[![CI](https://github.com/dineshbolla9/automated-data-quality-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/dineshbolla9/automated-data-quality-platform/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**[Try the validation playground](https://dineshbolla9.github.io/demos/#data-quality)** (runs in your browser, labelled demonstration data) · **[Case study](https://dineshbolla9.github.io/projects/automated-data-quality-platform/)** · **[Portfolio](https://dineshbolla9.github.io)**
+
 A reusable data quality tool for tabular data: it profiles a dataset, validates it against
 a YAML ruleset, scores it, writes an Excel exception report that a business user can work
 through row by row, and keeps a history of scores so regressions are caught between runs.
