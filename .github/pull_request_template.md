@@ -1,9 +1,11 @@
-## What and why
+## What changed?
+<!-- Describe the change and why it is needed. -->
 
-## How it was tested
+## How was it tested?
+<!-- List exact commands and results. -->
 
-## Checklist
-- [ ] Lint and tests pass locally
-- [ ] Tests added or updated if behaviour changed
-- [ ] Docs updated if usage changed
-- [ ] No secrets, personal data or large files added
+## Risk and compatibility
+- [ ] No secrets, credentials, or real personal/customer data added.
+- [ ] Tests added or updated where behaviour changes.
+- [ ] Documentation updated where usage changes.
+- [ ] Limitations and follow-up work are stated.

@@ -8,7 +8,7 @@ services:
     build: .
     image: data-quality-platform:latest
     command: uvicorn dqp.api:app --host 0.0.0.0 --port 8000
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]   # local only: this demo API has no authentication
     volumes: [dq-data:/app/data, dq-reports:/app/reports]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -17,7 +17,7 @@ services:
     image: data-quality-platform:latest
     depends_on: [api]
     command: streamlit run app/streamlit_app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true --browser.gatherUsageStats=false
-    ports: ["8501:8501"]
+    ports: ["127.0.0.1:8501:8501"]   # local only
     volumes: [dq-data:/app/data, dq-reports:/app/reports]
   db:
     profiles: [service]

@@ -1,0 +1,5 @@
+# Applies when Streamlit is started from the repository root (make ui, streamlit run app/streamlit_app.py).
+# Streamlit's own default is to send anonymous usage statistics; this tool is run on users' own data,
+# so it is off here. The Docker command also passes --browser.gatherUsageStats=false.
+[browser]
+gatherUsageStats = false

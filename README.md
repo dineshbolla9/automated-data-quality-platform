@@ -120,7 +120,7 @@ curl -F file=@data/demo/customers.csv -F ruleset=customers http://localhost:8000
 ### Docker
 
 ```bash
-docker compose up --build    # API on :8000, UI on :8501, demo data generated in the image
+docker compose up --build    # API on localhost:8000, UI on localhost:8501 (loopback only), demo data generated in the image
 ```
 
 ### Real public data (optional)
@@ -294,5 +294,9 @@ The optional real dataset is the UCI "Incident management process enriched event
 by C. A. L. Amaral, M. Fantinato and S. M. Peres, licensed CC BY 4.0
 ([doi:10.24432/C57S4H](https://doi.org/10.24432/C57S4H)). It is downloaded on demand and not
 included in this repository.
+
+## Citing this software
+
+If this project supports your research, teaching or engineering work, please cite it using the metadata in [CITATION.cff](CITATION.cff). This helps make software contributions discoverable and creditable.
 
 Author and maintainer: Dinesh Bolla ([@dineshbolla9](https://github.com/dineshbolla9)).
