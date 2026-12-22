@@ -175,6 +175,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
+        if not path.startswith("/api/docs"):
+            # The API returns JSON and file downloads, never pages: nothing may load or frame from it. The
+            # interactive docs (development only) load Swagger UI from a CDN, so they are the one exemption.
+            response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         if path.startswith("/api/") and not path.startswith("/api/docs"):
             response.headers.setdefault("Cache-Control", "no-store")
         if s.cookie_secure:

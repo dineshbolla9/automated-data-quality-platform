@@ -126,6 +126,16 @@ async def test_security_headers(app):
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["x-frame-options"] == "DENY"
     assert r.headers["cache-control"] == "no-store"
+    assert r.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
+
+
+async def test_interactive_docs_are_exempt_from_the_api_csp(app):
+    # Swagger UI needs its CDN scripts; the exemption is the /api/docs path only, and docs are off in production.
+    client = await new_client(app)
+    r = await client.get("/api/docs")
+    assert r.status_code == 200
+    assert "content-security-policy" not in r.headers
+    assert "content-security-policy" in (await client.get("/api/openapi.json")).headers
 
 
 def test_settings_reject_weak_or_insecure_configuration(database_url):

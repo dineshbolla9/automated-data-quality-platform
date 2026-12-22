@@ -50,10 +50,31 @@ def page(browser):
     ctx = browser.new_context(base_url=BASE, accept_downloads=True, viewport={"width": 1280, "height": 900})
     pg = ctx.new_page()
     errors: list[str] = []
+    csp_violations: list[str] = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
+    # Survives navigations (unlike a window variable); every test then doubles as a CSP regression check.
+    pg.expose_function("reportCspViolation", lambda v: csp_violations.append(v))
+    pg.add_init_script(
+        "document.addEventListener('securitypolicyviolation',e => window.reportCspViolation(e.violatedDirective + ' ' + e.blockedURI));"
+    )
     yield pg
     ctx.close()
     assert not errors, f"JavaScript errors in the page: {errors}"
+    assert not csp_violations, f"Content-Security-Policy violations: {csp_violations}"
+
+
+def test_pages_send_a_nonce_based_content_security_policy(page):
+    resp = page.goto("/login")
+    csp = resp.headers.get("content-security-policy", "")
+    nonce = re.search(r"script-src[^;]*'nonce-([^']+)'", csp)
+    assert nonce, f"no script nonce in CSP: {csp!r}"
+    for directive in ("default-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'"):
+        assert directive in csp
+    assert "'unsafe-eval'" not in csp and "script-src 'unsafe-inline'" not in csp
+    # The nonce in the header is the one on the page's scripts, and a second request gets a different one.
+    assert nonce.group(1) in set(re.findall(r'<script[^>]*nonce="([^"]+)"', resp.text()))
+    other = page.goto("/login").headers.get("content-security-policy", "")
+    assert re.search(r"'nonce-([^']+)'", other).group(1) != nonce.group(1)
 
 
 def test_signed_out_visitor_is_sent_to_sign_in(page):

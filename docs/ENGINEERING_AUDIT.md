@@ -29,7 +29,7 @@ PR #21 head `ccb3748` had green CI (4 checks) on GitHub, but only because `pip-a
 | 4 | Docker | Unauthenticated demo API and UI published on all interfaces | `docker-compose.yml` | **Fixed** (`87d3102`), loopback only |
 | 5 | Tooling | `make audit` ran `pip-audit` without the documented exception, so it failed locally while CI passed | Makefile vs `ci.yml` | **Fixed** (`0149ba8`), now the same command as CI |
 | 6 | Support policy | `requires-python = ">=3.11"` but only Python 3.13 is tested anywhere | `ci.yml`, README ("tested with 3.13") | **Open.** Either add 3.11 and 3.12 to a CI matrix or raise the floor. Not changed because I cannot run those versions here |
-| 7 | Security | No `Content-Security-Policy` header | `web/next.config.ts`, `saas_core/core.py` | **Open**, see the security review |
+| 7 | Security | No `Content-Security-Policy` header | `web/next.config.ts`, `saas_core/core.py` | **Mitigated for the web app and service API**, see the security review |
 | 8 | Quality | One test-dependency deprecation warning (`httpx` with Starlette's test client) | pytest output | **Open**, cosmetic, comes from a dependency |
 | 9 | Process | Open PR #16 ("Add an iban column format") appears to duplicate PR #12, which is already in `main` (`fb7bb95`) | `git log origin/main --grep=iban`, PR list | **Open, not investigated.** Check before merging or closing it |
 | 11 | Privacy | `make ui` and the README's `streamlit run` sent Streamlit usage statistics (Streamlit's default is on) | `streamlit config show` before and after | **Fixed**, `.streamlit/config.toml` plus `tests/test_privacy_defaults.py` |
@@ -58,6 +58,6 @@ PR #21 head `ccb3748` had green CI (4 checks) on GitHub, but only because `pip-a
 1. Watch CI on this branch, then merge #21 only when all four jobs are green.
 2. When Pillow 13.1.0 is released, follow [security-exceptions.md](security-exceptions.md); the guard will fail CI to remind you.
 3. Decide the Python support floor and add a CI matrix.
-4. Add a `Content-Security-Policy` with the e2e job as the safety net.
+4. ~~Add a `Content-Security-Policy` with the e2e job as the safety net.~~ Done for the web app and service API; the e2e fixture now fails on any CSP violation.
 5. Run an accessibility pass (axe plus keyboard) on the Next.js web app and record the results.
 6. Resolve PR #16 against #12 and delete the stale merged Dependabot branches.
