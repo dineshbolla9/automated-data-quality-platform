@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software in research or teaching, please cite it as below."
+title: "Automated Data Quality Platform"
+authors:
+  - family-names: Bolla
+    given-names: Dinesh
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/dineshbolla9/automated-data-quality-platform"
+abstract: >-
+  A Python toolkit for profiling tabular datasets, validating configurable
+  data-quality rules, generating traceable exception reports, and tracking
+  data-quality history.
