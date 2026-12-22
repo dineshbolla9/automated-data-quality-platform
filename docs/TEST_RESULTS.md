@@ -81,14 +81,26 @@ Details and the reasoning are in [SECURITY_REVIEW.md](SECURITY_REVIEW.md) and [s
 
 ## Not run
 
-- **Docker image build.** The Docker daemon is not running on this machine and the sandbox could not start it. CI's `docker` job built the image on the earlier PR head (`ccb3748`, all 4 checks passed), but I have not seen it run on the newer commits.
-- **Browser end-to-end tests** (`tests/e2e`). They need the Docker stack. CI's `e2e` job passed on `ccb3748`. Not run locally, and not yet seen on the newer commits.
+- **Docker image build and browser end-to-end tests (`tests/e2e`), locally.** The Docker daemon is not running on this machine and the sandbox could not start it. They were verified on GitHub instead: see the next section.
 - **Python 3.11 and 3.12.** `requires-python` is `>=3.11` but everything was tested on 3.13 only.
 - **Accessibility and cross-browser testing of the Next.js web app** (axe, Firefox, WebKit). Only Chromium was used, and only for the Streamlit screenshots and recording.
 - **The 44 MB real-data download** (`scripts/download_uci_incidents.py`) and the tests marked `real`.
 - **`scripts/benchmark.py`.** The figures in `docs/performance.md` were not re-measured. The 200,000-row performance test inside `pytest` did run and pass.
 - **Literal `make setup`, `make api`, `make ui`.** I ran the equivalent commands (`pip install -r requirements-dev.txt -e .`, `uvicorn ...`, `streamlit run ...`) in a fresh environment.
-- **CI on the new commits.** See [FINAL_EXECUTION_REPORT.md](FINAL_EXECUTION_REPORT.md) for the status after the push.
+- **CI on the commit that adds the final report.** See [FINAL_EXECUTION_REPORT.md](FINAL_EXECUTION_REPORT.md).
+
+## GitHub Actions (independent confirmation)
+
+[CI run #38](https://github.com/dineshbolla9/automated-data-quality-platform/actions/runs/51054097547) on commit `949a70f` (pull request #21), opened and read in the browser on 2026-12-22: **Success, 5m 9s, all four jobs green.**
+
+| Job | Result | Time |
+|---|---|---|
+| `test` | succeeded; steps include lint, the full test suite, shared package tests, migrations round trip, synthetic batch, **the new "Built wheel installs and runs in a clean environment" step (21 s)**, the quality gate and the dependency audit with the exception guard (14 s) | 2m 32s |
+| `web` | succeeded | 31s |
+| `docker` | succeeded (image build) | 1m 17s |
+| `e2e` | succeeded (PostgreSQL, API, web and mail in Docker, driven by a real browser) | 2m 12s |
+
+I did not open the logs of the `docker`, `e2e` and `web` jobs, only their status in the run graph; the `test` job's step list I read in full.
 
 ## Warnings seen
 

@@ -49,7 +49,7 @@ PR #21 head `ccb3748` had green CI (4 checks) on GitHub, but only because `pip-a
 | Multi-tenant app, auth, tenant isolation | Code read at a high level and tests run (28 + service tests pass, including isolation and rate limiting). **Not penetration tested** |
 | Database models and migrations | Round trip passes on PostgreSQL 16; `alembic check` reports no drift. Models not reviewed line by line |
 | Data retention and privacy | Retention purge exists and is documented in code; privacy notes in the security review |
-| Docker and Compose | Static review only; **no image was built** here (daemon not running) |
+| Docker and Compose | Static review here (the daemon was not running); the CI `docker` job built the image and the `e2e` job ran the full stack in Docker on `949a70f`, both succeeded (run #38). I did not read those job logs |
 | Frontend accessibility and responsiveness | **Not audited.** No axe run, no keyboard or screen-reader test, no responsive test of the Next.js app |
 | Performance and resource usage | `docs/performance.md` figures exist (Apple M4) but were **not re-measured**; the in-suite 200,000-row test passed |
 
