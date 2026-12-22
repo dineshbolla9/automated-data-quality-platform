@@ -32,6 +32,11 @@ dependencies = [
 api = ["fastapi>=0.167.0,<1", "uvicorn>=0.56.0,<1", "python-multipart>=0.0.34,<1"]
 ui = ["streamlit>=1.68.0,<2", "plotly>=7.2.0,<8"]
 
+[project.urls]
+Repository = "https://github.com/dineshbolla9/automated-data-quality-platform"
+Issues = "https://github.com/dineshbolla9/automated-data-quality-platform/issues"
+Security = "https://github.com/dineshbolla9/automated-data-quality-platform/security/policy"
+
 [project.scripts]
 dqp = "dqp.cli:main"
 
