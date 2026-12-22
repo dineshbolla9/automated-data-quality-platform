@@ -295,4 +295,8 @@ by C. A. L. Amaral, M. Fantinato and S. M. Peres, licensed CC BY 4.0
 ([doi:10.24432/C57S4H](https://doi.org/10.24432/C57S4H)). It is downloaded on demand and not
 included in this repository.
 
+## Citing this software
+
+If this project supports your research, teaching or engineering work, please cite it using the metadata in [CITATION.cff](CITATION.cff). This helps make software contributions discoverable and creditable.
+
 Author and maintainer: Dinesh Bolla ([@dineshbolla9](https://github.com/dineshbolla9)).
