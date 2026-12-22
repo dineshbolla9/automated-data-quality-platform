@@ -28,7 +28,7 @@ PR #21 head `ccb3748` had green CI (4 checks) on GitHub, but only because `pip-a
 | 3 | Security | Pillow CVE exception with no expiry and no allowlist | see [SECURITY_REVIEW.md](SECURITY_REVIEW.md) | **Mitigated, not resolved**: no patched release exists (`0149ba8`) |
 | 4 | Docker | Unauthenticated demo API and UI published on all interfaces | `docker-compose.yml` | **Fixed** (`87d3102`), loopback only |
 | 5 | Tooling | `make audit` ran `pip-audit` without the documented exception, so it failed locally while CI passed | Makefile vs `ci.yml` | **Fixed** (`0149ba8`), now the same command as CI |
-| 6 | Support policy | `requires-python = ">=3.11"` but only Python 3.13 is tested anywhere | `ci.yml`, README ("tested with 3.13") | **In progress.** A `python-compat` CI job now runs the tests and a clean wheel install on 3.11 and 3.12. Its first result decides whether `requires-python` stays at `>=3.11`; see `docs/TEST_RESULTS.md` |
+| 6 | Support policy | `requires-python = ">=3.11"` but only Python 3.13 is tested anywhere | `ci.yml`, README ("tested with 3.13") | **Fixed.** The new `python-compat` CI job showed that 3.11 cannot install the pinned set (NumPy 2.5.5 has no 3.11 build), while 3.12 passes install, tests and a clean wheel install. `requires-python` is now `>=3.12`; see `docs/DECISIONS.md` |
 | 7 | Security | No `Content-Security-Policy` header | `web/next.config.ts`, `saas_core/core.py` | **Mitigated for the web app and service API**, see the security review |
 | 8 | Quality | One test-dependency deprecation warning (`httpx` with Starlette's test client) | pytest output | **Open**, cosmetic, comes from a dependency |
 | 9 | Process | Open PR #16 ("Add an iban column format") appears to duplicate PR #12, which is already in `main` (`fb7bb95`) | `git log origin/main --grep=iban`, PR list | **Open, not investigated.** Check before merging or closing it |
@@ -57,7 +57,7 @@ PR #21 head `ccb3748` had green CI (4 checks) on GitHub, but only because `pip-a
 
 1. Watch CI on this branch, then merge #21 only when all four jobs are green.
 2. When Pillow 13.1.0 is released, follow [security-exceptions.md](security-exceptions.md); the guard will fail CI to remind you.
-3. ~~Decide the Python support floor and add a CI matrix.~~ Matrix added; floor decided by its result.
+3. ~~Decide the Python support floor and add a CI matrix.~~ Matrix added; floor raised to 3.12 on its evidence.
 4. ~~Add a `Content-Security-Policy` with the e2e job as the safety net.~~ Done for the web app and service API; the e2e fixture now fails on any CSP violation.
 5. Run an accessibility pass (axe plus keyboard) on the Next.js web app and record the results.
 6. Resolve PR #16 against #12 and delete the stale merged Dependabot branches.

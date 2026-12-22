@@ -7,7 +7,7 @@ name = "dqp"
 version = "1.0.0"
 description = "Automated Data Quality Platform: profiling, configurable validation, Excel exception reports and quality history"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "Dinesh Bolla" }]
 maintainers = [{ name = "dineshbolla9" }]
