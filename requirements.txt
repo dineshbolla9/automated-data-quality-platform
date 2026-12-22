@@ -12,3 +12,5 @@ uvicorn==0.56.0
 python-multipart==0.0.34
 streamlit==1.68.0
 plotly==7.2.0
+# Explicitly pin Streamlit's Pillow dependency to the vendor-patched release.
+Pillow==13.1.0
