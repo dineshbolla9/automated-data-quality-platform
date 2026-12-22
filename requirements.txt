@@ -12,3 +12,5 @@ uvicorn==0.56.0
 python-multipart==0.0.34
 streamlit==1.68.0
 plotly==7.2.0
+# Pin Pillow to the patched release for GHSA-rr9w-vmjp-9cg9.
+Pillow==13.1.0
