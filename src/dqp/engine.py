@@ -13,9 +13,11 @@ checked with Pandera's lazy coercion so that every failing value is reported.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import time
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
@@ -270,7 +272,14 @@ def _type_checks(df: pd.DataFrame, present: pd.DataFrame, rs: RuleSet, c: _Colle
     return parsed
 
 
-def _column_checks(df: pd.DataFrame, present: pd.DataFrame, rs: RuleSet, parsed: dict[str, pd.Series], c: _Collector) -> None:
+def _column_checks(
+    df: pd.DataFrame,
+    present: pd.DataFrame,
+    rs: RuleSet,
+    parsed: dict[str, pd.Series],
+    c: _Collector,
+    unique_state: dict[str, dict[str, int]] | None = None,
+) -> None:
     pk = set(rs.primary_key)
     for name, spec in rs.columns.items():
         if name not in df.columns:
@@ -297,8 +306,20 @@ def _column_checks(df: pd.DataFrame, present: pd.DataFrame, rs: RuleSet, parsed:
 
         if spec.unique or (name in pk and len(rs.primary_key) == 1):
             key = stripped.where(has)
-            dup = key.duplicated(keep="first") & has
-            first_row = (df.index.to_series().groupby(key).transform("min") + c.row_offset).astype("Int64")
+            if unique_state is not None:
+                # Chunked mode: `state` maps value -> first global row index seen in earlier chunks.
+                state = unique_state.setdefault(name, {})
+                intra_first = df.index.to_series().groupby(key).transform("min")
+                prior = key.map(state)
+                dup = has & (prior.notna() | key.duplicated(keep="first"))
+                first_global = prior.fillna(intra_first)
+                is_first_in_chunk = has & (df.index.to_series() == intra_first)
+                for value, idx in zip(key[is_first_in_chunk], df.index[is_first_in_chunk], strict=True):
+                    state.setdefault(str(value), int(idx))
+            else:
+                dup = key.duplicated(keep="first") & has
+                first_global = df.index.to_series().groupby(key).transform("min")
+            first_row = (first_global + c.row_offset).astype("Int64")
             c.add(
                 rule_id=f"{name}.unique",
                 rule_type="unique",
@@ -433,16 +454,44 @@ def _typed_for_compare(df: pd.DataFrame, rs: RuleSet, parsed: dict[str, pd.Serie
     return df[col].str.strip().replace("", None)
 
 
-def _table_checks(
-    df: pd.DataFrame, present: pd.DataFrame, rs: RuleSet, parsed: dict[str, pd.Series], refs: dict[str, pd.DataFrame], c: _Collector
-) -> None:
+def _rules_with_ids(rs: RuleSet) -> list[tuple]:
+    """Table rules (with the composite primary key first) paired with their result rule_id."""
     rules = list(rs.rules)
     if len(rs.primary_key) > 1:
         rules.insert(0, UniqueKeyRule(type="unique_key", columns=rs.primary_key, id="primary_key"))
+    return [(rule, rule.id or f"rule_{i}_{rule.type}") for i, rule in enumerate(rules, 1)]
 
-    for i, rule in enumerate(rules, 1):
-        rid = rule.id or f"rule_{i}_{rule.type}"
+
+def _table_checks(
+    df: pd.DataFrame,
+    present: pd.DataFrame,
+    rs: RuleSet,
+    parsed: dict[str, pd.Series],
+    refs: dict[str, pd.DataFrame],
+    c: _Collector,
+    unique_key_state: dict[str, dict[tuple, int]] | None = None,
+    fk_keys: Mapping[tuple[str, str], set[str]] | None = None,
+    chunked: bool = False,
+) -> None:
+    for rule, rid in _rules_with_ids(rs):
         if isinstance(rule, RowCountRule):
+            if chunked:
+                # Placeholder keeps the rule's position; validate_chunked fills in totals at the end.
+                c.results.append(
+                    {
+                        "rule_id": rid,
+                        "rule_type": "row_count",
+                        "category": SCHEMA,
+                        "dimension": DIMENSION[SCHEMA],
+                        "columns": "",
+                        "severity": rule.severity.value,
+                        "evaluated": 0,
+                        "failed": 0,
+                        "pass_rate": 1.0,
+                        "description": "",
+                    }
+                )
+                continue
             n = len(df)
             bad = (rule.min is not None and n < rule.min) or (rule.max is not None and n > rule.max)
             c.results.append(
@@ -473,7 +522,20 @@ def _table_checks(
         if isinstance(rule, UniqueKeyRule):
             complete = present[rule.columns].all(axis=1)
             key = df[rule.columns].apply(lambda s: s.str.strip())
-            dup = key.duplicated(keep="first") & complete
+            if unique_key_state is not None:
+                # Chunked mode: walk the chunk in order, keeping first-seen row per key across chunks.
+                state = unique_key_state.setdefault(rid, {})
+                dup_flags = []
+                for idx, tup, is_complete in zip(df.index, key.itertuples(index=False, name=None), complete, strict=True):
+                    if is_complete and tup in state:
+                        dup_flags.append(True)
+                    else:
+                        dup_flags.append(False)
+                        if is_complete:
+                            state[tup] = int(idx)
+                dup = pd.Series(dup_flags, index=df.index)
+            else:
+                dup = key.duplicated(keep="first") & complete
             c.add(
                 rule_id=rid,
                 rule_type="unique_key",
@@ -540,8 +602,12 @@ def _table_checks(
                     description=f"{col} required when {rule.when_column} in {rule.when_values}",
                 )
         elif isinstance(rule, ForeignKeyRule):
-            ref = refs.get(rule.reference_dataset)
-            if ref is None or rule.reference_column not in ref.columns:
+            if fk_keys is not None:
+                keys = fk_keys.get((rule.reference_dataset, rule.reference_column))
+            else:
+                ref = refs.get(rule.reference_dataset)
+                keys = set(ref[rule.reference_column].astype(str).str.strip()) if ref is not None and rule.reference_column in ref.columns else None
+            if keys is None:
                 log.warning("reference dataset missing; foreign key skipped", extra={"rule": rid, "reference": rule.reference_dataset})
                 c.results.append(
                     {
@@ -558,7 +624,6 @@ def _table_checks(
                     }
                 )
                 continue
-            keys = set(ref[rule.reference_column].astype(str).str.strip())
             has = present[rule.column]
             bad = has & ~df[rule.column].str.strip().isin(keys)
             c.add(
@@ -580,23 +645,10 @@ def _table_checks(
 # --------------------------------------------------------------------------- entry point
 
 
-def validate(
-    df: pd.DataFrame,
-    rs: RuleSet,
-    references: dict[str, pd.DataFrame] | None = None,
-    row_offset: int = 2,
-    row_reference: str = "spreadsheet row (header = row 1)",
-) -> ValidationResult:
-    """Validate a text-typed DataFrame against a ruleset."""
-    start = time.perf_counter()
-    c = _Collector(row_offset)
-    df = df.reset_index(drop=True)
-    nulls = set(rs.null_values)
-    present = df.apply(lambda s: ~s.astype(str).str.strip().isin(nulls)) if len(df.columns) else pd.DataFrame(index=df.index)
-
-    # schema: declared columns present / unexpected columns
+def _schema_checks(columns, rs: RuleSet, c: _Collector, row_offset: int) -> None:
+    """Declared columns present / unexpected columns. Runs once, on the header."""
     for name in rs.columns:
-        if name not in df.columns:
+        if name not in columns:
             c.results.append(
                 {
                     "rule_id": f"{name}.present",
@@ -630,7 +682,7 @@ def validate(
                 )
             )
     if not rs.allow_extra_columns:
-        for extra in [col for col in df.columns if col not in rs.columns]:
+        for extra in [col for col in columns if col not in rs.columns]:
             c.results.append(
                 {
                     "rule_id": f"{extra}.unexpected",
@@ -645,6 +697,67 @@ def validate(
                     "description": f"unexpected column '{extra}'",
                 }
             )
+
+
+def _build_result(
+    rs: RuleSet,
+    *,
+    rows: int,
+    columns: int,
+    issues: pd.DataFrame,
+    results: pd.DataFrame,
+    row_offset: int,
+    row_reference: str,
+    seconds: float,
+    extra_meta: dict | None = None,
+) -> ValidationResult:
+    """Score/pass computation shared by validate() and validate_chunked()."""
+    weights = results["severity"].map({s.value: w for s, w in SEVERITY_WEIGHT.items()}) if len(results) else pd.Series(dtype=float)
+    score = 100.0 * float((weights * results["pass_rate"]).sum() / weights.sum()) if len(results) else 100.0
+    dims = {}
+    for dim, grp in results.groupby("dimension"):
+        w = weights.loc[grp.index]
+        dims[dim] = 100.0 * float((w * grp["pass_rate"]).sum() / w.sum())
+    rows_with_issues = issues.loc[issues["source_row"] >= row_offset, "source_row"].nunique() if len(issues) else 0
+    clean_rate = 1 - rows_with_issues / rows if rows else 1.0
+    critical_failed = bool(((results["severity"] == "critical") & (results["failed"] > 0)).any()) if len(results) else False
+    passed = score >= rs.pass_threshold and not critical_failed
+    log.info(
+        "validation complete",
+        extra={"dataset": rs.dataset, "rows": rows, "score": round(score, 2), "issues": len(issues), "seconds": round(seconds, 3)},
+    )
+    return ValidationResult(
+        dataset=rs.dataset,
+        rows=rows,
+        columns=columns,
+        issues=issues,
+        rule_results=results,
+        score=score,
+        dimension_scores=dims,
+        clean_row_rate=clean_rate,
+        passed=passed,
+        pass_threshold=rs.pass_threshold,
+        seconds=seconds,
+        row_reference=row_reference,
+        meta={"critical_rule_failed": critical_failed, **(extra_meta or {})},
+    )
+
+
+def validate(
+    df: pd.DataFrame,
+    rs: RuleSet,
+    references: dict[str, pd.DataFrame] | None = None,
+    row_offset: int = 2,
+    row_reference: str = "spreadsheet row (header = row 1)",
+) -> ValidationResult:
+    """Validate a text-typed DataFrame against a ruleset."""
+    start = time.perf_counter()
+    c = _Collector(row_offset)
+    df = df.reset_index(drop=True)
+    nulls = set(rs.null_values)
+    present = df.apply(lambda s: ~s.astype(str).str.strip().isin(nulls)) if len(df.columns) else pd.DataFrame(index=df.index)
+
+    _schema_checks(df.columns, rs, c, row_offset)
 
     parsed = _type_checks(df, present, rs, c)
     _column_checks(df, present, rs, parsed, c)
@@ -668,33 +781,189 @@ def validate(
     )
 
     issues, results = c.frames()
-    weights = results["severity"].map({s.value: w for s, w in SEVERITY_WEIGHT.items()})
-    score = 100.0 * float((weights * results["pass_rate"]).sum() / weights.sum()) if len(results) else 100.0
-    dims = {}
-    for dim, grp in results.groupby("dimension"):
-        w = weights.loc[grp.index]
-        dims[dim] = 100.0 * float((w * grp["pass_rate"]).sum() / w.sum())
-    rows_with_issues = issues.loc[issues["source_row"] >= row_offset, "source_row"].nunique() if len(issues) else 0
-    clean_rate = 1 - rows_with_issues / len(df) if len(df) else 1.0
-    critical_failed = bool(((results["severity"] == "critical") & (results["failed"] > 0)).any()) if len(results) else False
-    passed = score >= rs.pass_threshold and not critical_failed
-    elapsed = time.perf_counter() - start
-    log.info(
-        "validation complete",
-        extra={"dataset": rs.dataset, "rows": len(df), "score": round(score, 2), "issues": len(issues), "seconds": round(elapsed, 3)},
-    )
-    return ValidationResult(
-        dataset=rs.dataset,
+    return _build_result(
+        rs,
         rows=len(df),
         columns=df.shape[1],
         issues=issues,
-        rule_results=results,
-        score=score,
-        dimension_scores=dims,
-        clean_row_rate=clean_rate,
-        passed=passed,
-        pass_threshold=rs.pass_threshold,
-        seconds=elapsed,
+        results=results,
+        row_offset=row_offset,
         row_reference=row_reference,
-        meta={"critical_rule_failed": critical_failed},
+        seconds=time.perf_counter() - start,
+    )
+
+
+def _row_digest(tup: tuple) -> bytes:
+    return hashlib.blake2b(repr(tup).encode(), digest_size=16).digest()
+
+
+def validate_chunked(
+    chunks: Iterable[pd.DataFrame],
+    rs: RuleSet,
+    references: dict[str, pd.DataFrame] | None = None,
+    reference_keys: Mapping[tuple[str, str], set[str]] | None = None,
+    row_offset: int = 2,
+    row_reference: str = "spreadsheet row (header = row 1)",
+    chunk_size: int | None = None,
+) -> ValidationResult:
+    """Validate a dataset chunk by chunk; results match `validate()` on the whole frame.
+
+    Each chunk must be text-typed (as from `dqp.io.iter_dataset_chunks`) and its
+    index must be the global 0-based row position. Chunks whose index restarts
+    at 0 after the first chunk are re-based onto the running row count.
+
+    Memory stays proportional to one chunk plus bounded state: seen values for
+    unique / composite-key checks, a digest per distinct row for exact-duplicate
+    detection, the distinct reference keys for foreign keys, and the issue rows
+    themselves (the full exception list is still materialised for reporting).
+
+    Per-row checks (required, type, format, allowed values, length, ranges,
+    compare, conditional-required) are computed incrementally per chunk;
+    unique, composite-key, duplicate-row and row-count checks aggregate the
+    cross-chunk state. `reference_keys` maps (dataset, column) -> stripped key
+    set, e.g. built by `dqp.io.collect_reference_keys`; `references` frames are
+    also accepted and converted to key sets once.
+    """
+    start = time.perf_counter()
+    fk_keys: dict[tuple[str, str], set[str]] | None = None
+    if reference_keys is not None or references is not None:
+        fk_keys = {tuple(k): set(v) for k, v in (reference_keys or {}).items()}
+        for rule, _rid in _rules_with_ids(rs):
+            if isinstance(rule, ForeignKeyRule):
+                frame = (references or {}).get(rule.reference_dataset)
+                key = (rule.reference_dataset, rule.reference_column)
+                if frame is not None and rule.reference_column in frame.columns and key not in fk_keys:
+                    fk_keys[key] = set(frame[rule.reference_column].astype(str).str.strip())
+    row_count_rules = {rid: rule for rule, rid in _rules_with_ids(rs) if isinstance(rule, RowCountRule)}
+
+    aggregated: dict[str, dict] = {}
+    issue_chunks: list[pd.DataFrame] = []
+    unique_state: dict[str, dict[str, int]] = {}
+    unique_key_state: dict[str, dict[tuple, int]] = {}
+    seen_rows: set[bytes] = set()
+    nulls = set(rs.null_values)
+    total = 0
+    n_columns = 0
+    header: list | None = None
+    max_chunk = 0
+    seen_any = False
+    schema_done = False
+
+    def _merge(results_df: pd.DataFrame) -> None:
+        for rec in results_df.to_dict("records"):
+            rid = rec["rule_id"]
+            if rid in aggregated:
+                aggregated[rid]["evaluated"] = int(aggregated[rid]["evaluated"]) + int(rec["evaluated"])
+                aggregated[rid]["failed"] = int(aggregated[rid]["failed"]) + int(rec["failed"])
+            else:
+                aggregated[rid] = dict(rec)
+
+    for chunk in chunks:
+        seen_any = True
+        chunk = chunk.copy()
+        if header is None:
+            header = list(chunk.columns)
+            n_columns = len(header)
+        elif set(chunk.columns) == set(header) and list(chunk.columns) != header:
+            chunk = chunk[header]
+        if len(chunk) and int(chunk.index[0]) == 0 and total > 0:
+            chunk.index = pd.RangeIndex(total, total + len(chunk))
+            log.warning("chunk index restarted at 0; re-based onto running row count", extra={"dataset": rs.dataset})
+        max_chunk = max(max_chunk, len(chunk))
+        c = _Collector(row_offset)
+        if not schema_done:
+            _schema_checks(chunk.columns, rs, c, row_offset)
+            schema_done = True
+        present = chunk.apply(lambda s: ~s.astype(str).str.strip().isin(nulls)) if len(chunk.columns) else pd.DataFrame(index=chunk.index)
+        parsed = _type_checks(chunk, present, rs, c)
+        _column_checks(chunk, present, rs, parsed, c, unique_state=unique_state)
+        _table_checks(chunk, present, rs, parsed, references or {}, c, unique_key_state=unique_key_state, fk_keys=fk_keys, chunked=True)
+
+        dup_flags = []
+        for tup in chunk.itertuples(index=False, name=None):
+            digest = _row_digest(tup)
+            if digest in seen_rows:
+                dup_flags.append(True)
+            else:
+                seen_rows.add(digest)
+                dup_flags.append(False)
+        c.add(
+            rule_id="dataset.duplicate_rows",
+            rule_type="duplicate_row",
+            category=DUPLICATE,
+            severity=Severity.MEDIUM,
+            columns=["*"],
+            evaluated=len(chunk),
+            failing_index=chunk.index[pd.Series(dup_flags, index=chunk.index)],
+            column="*",
+            values=None,
+            message="exact duplicate of an earlier row",
+            action="Remove the duplicate row (safe automatic fix).",
+            description="no exact duplicate rows",
+        )
+        chunk_issues, chunk_results = c.frames()
+        if len(chunk_issues):
+            issue_chunks.append(chunk_issues)
+        _merge(chunk_results)
+        total += len(chunk)
+
+    if not seen_any:
+        c = _Collector(row_offset)
+        _schema_checks([], rs, c, row_offset)
+        c.add(
+            rule_id="dataset.duplicate_rows",
+            rule_type="duplicate_row",
+            category=DUPLICATE,
+            severity=Severity.MEDIUM,
+            columns=["*"],
+            evaluated=0,
+            failing_index=pd.Index([], dtype=int),
+            column="*",
+            values=None,
+            message="exact duplicate of an earlier row",
+            action="Remove the duplicate row (safe automatic fix).",
+            description="no exact duplicate rows",
+        )
+        _merge(c.frames()[1])
+
+    for rec in aggregated.values():
+        evaluated, failed = int(rec["evaluated"]), int(rec["failed"])
+        rec["evaluated"], rec["failed"] = evaluated, failed
+        rec["pass_rate"] = 1.0 if evaluated == 0 else 1 - failed / evaluated
+    for rid, rule in row_count_rules.items():
+        bad = (rule.min is not None and total < rule.min) or (rule.max is not None and total > rule.max)
+        final = {
+            "rule_id": rid,
+            "rule_type": "row_count",
+            "category": SCHEMA,
+            "dimension": DIMENSION[SCHEMA],
+            "columns": "",
+            "severity": rule.severity.value,
+            "evaluated": 1,
+            "failed": int(bad),
+            "pass_rate": 0.0 if bad else 1.0,
+            "description": f"row count {total} within [{rule.min}, {rule.max}]",
+        }
+        if rid in aggregated:
+            aggregated[rid].update(final)
+        else:
+            aggregated[rid] = final
+
+    results = pd.DataFrame(list(aggregated.values()), columns=RESULT_COLUMNS)
+    if issue_chunks:
+        issues = pd.concat(issue_chunks, ignore_index=True)
+        issues = issues.sort_values(["source_row", "column", "rule_id"], kind="stable").reset_index(drop=True)[ISSUE_COLUMNS]
+    else:
+        issues = pd.DataFrame(columns=ISSUE_COLUMNS)
+    reported_size = chunk_size if chunk_size is not None else max_chunk
+    return _build_result(
+        rs,
+        rows=total,
+        columns=n_columns,
+        issues=issues,
+        results=results,
+        row_offset=row_offset,
+        row_reference=row_reference,
+        seconds=time.perf_counter() - start,
+        extra_meta={"chunked": True, "chunk_size": int(reported_size)},
     )

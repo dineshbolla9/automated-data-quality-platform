@@ -58,6 +58,7 @@ def cmd_validate(a: argparse.Namespace) -> int:
         {k: Path(v) for k, v in refs.items()},
         clean=a.clean,
         engine=a.engine,
+        chunk_size=a.chunk_size,
     )
     _print_summary(out.summary)
     print(f"report: {out.report_path}")
@@ -114,6 +115,13 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("--ruleset", required=True)
     v.add_argument("--ref", action="append", metavar="NAME=PATH", help="reference dataset for foreign keys")
     v.add_argument("--engine", choices=["pandas", "polars"], default="pandas")
+    v.add_argument(
+        "--chunk-size",
+        type=int,
+        default=None,
+        metavar="N",
+        help="validate in chunks of N rows without loading the whole file (csv/tsv/parquet/jsonl; not with --clean)",
+    )
     v.set_defaults(func=cmd_validate)
 
     b = sub.add_parser("batch", parents=[common], help="validate the datasets listed in a manifest")
