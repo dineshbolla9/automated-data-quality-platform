@@ -14,6 +14,10 @@ from saas_core.settings import CoreSettings
 log = logging.getLogger(__name__)
 
 
+class EmailDeliveryError(Exception):
+    """The mail server could not be reached or refused the message. Carries no recipient or message content."""
+
+
 @dataclass
 class SentEmail:
     to: str
@@ -44,8 +48,13 @@ class SmtpEmailer(Emailer):
             smtp.send_message(msg)
 
     async def send(self, to: str, subject: str, body: str) -> None:
-        await run_in_threadpool(self._send_sync, to, subject, body)
-        log.info("email sent", extra={"subject": subject})  # recipient deliberately not logged
+        try:
+            await run_in_threadpool(self._send_sync, to, subject, body)
+        except (OSError, smtplib.SMTPException) as exc:
+            # Recipient and body are deliberately not logged (they can contain tokens or personal data).
+            log.error("email delivery failed", extra={"subject": subject, "error": type(exc).__name__})
+            raise EmailDeliveryError(type(exc).__name__) from exc
+        log.info("email sent", extra={"subject": subject})
 
 
 @dataclass

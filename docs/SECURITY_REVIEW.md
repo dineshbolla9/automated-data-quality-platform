@@ -43,6 +43,7 @@ Scope: the repository at `docs/open-source-launch-kit`, reviewed on 2026-12-22 b
 | 5 | Docker base images are referenced by tag (`python:3.13-slim`, `node:26-alpine`, `postgres:17-alpine`), not by digest. | Low | Open. Dependabot proposes bumps. |
 | 6 | The project has had no independent audit; the README says so. | n/a | Keep this wording. |
 | 7 | I did not review: the database models and migration SQL line by line, the Next.js client code, e-mail template content, or the behaviour of the stack under the Docker e2e tests. | n/a | Not reviewed. |
+| 8 | **Found while testing:** a mail-server outage made forgot-password return a 500 only for registered addresses (an account-enumeration side channel), made sign-up return 500 after creating the account (a retry then said the address already exists), and returned 500 for a saved invitation. | Low to medium (needs a mail outage) | **Fixed** (branch `hardening/regex-csp-matrix`). Delivery failures are now a typed `EmailDeliveryError` (logged without recipient or content). Forgot-password and resend answer identically for known and unknown addresses. Sign-up succeeds and the response carries `X-Email-Delivery: failed`, so the page says plainly that nothing was sent instead of claiming it was; the account can request a new link. Invitations return 502 with an explanation (the invitation is kept). Six tests, four of which fail against the old code (checked by restoring it). Verified in a real browser with the mail server down and up. |
 
 ## 5. Privacy
 

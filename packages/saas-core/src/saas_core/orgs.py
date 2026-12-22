@@ -14,6 +14,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from saas_core.audit import audit, request_ip
+from saas_core.emailer import EmailDeliveryError
 from saas_core.models import ApiKey, AuditEvent, Invitation, Membership, Organization, Role, User
 from saas_core.rbac import API_KEY_ROLES, OrgContext, can_assign
 
@@ -285,13 +286,19 @@ def build_router(core: Core) -> APIRouter:
         )
         await session.commit()
         link = f"{core.settings.app_base_url}/invitations/accept?token={token}"
-        await core.emailer.send(
-            email,
-            f"You have been invited to {org.name}",
-            f"You have been invited to join {org.name} as {body.role.value}.\n\n"
-            f"Sign in or create an account with this e-mail address, then open:\n{link}\n\n"
-            f"The invitation expires in {INVITATION_DAYS} days.",
-        )
+        try:
+            await core.emailer.send(
+                email,
+                f"You have been invited to {org.name}",
+                f"You have been invited to join {org.name} as {body.role.value}.\n\n"
+                f"Sign in or create an account with this e-mail address, then open:\n{link}\n\n"
+                f"The invitation expires in {INVITATION_DAYS} days.",
+            )
+        except EmailDeliveryError:
+            raise HTTPException(
+                502,
+                "The invitation was saved, but the e-mail could not be sent. Revoke it under Invitations and invite again once mail is working.",
+            ) from None
         return _invite_out(inv)
 
     @r.get("/orgs/{org_id}/invitations", response_model=list[InviteOut])

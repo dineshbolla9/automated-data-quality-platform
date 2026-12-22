@@ -105,3 +105,23 @@ I did not open the logs of the `docker`, `e2e` and `web` jobs, only their status
 ## Warnings seen
 
 One `StarletteDeprecationWarning` from `fastapi.testclient` ("Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead"). It comes from a test dependency, not from project code, and is already filtered in `pyproject.toml` for the main suite. It will need attention when the dependency drops `httpx` support.
+
+## Branch `hardening/regex-csp-matrix` (local results, before CI)
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and format | `ruff check .` and `ruff format --check .` | All checks passed; 84 files formatted |
+| Main suite | `pytest` with PostgreSQL | **107 passed, 3 skipped** (the 3 are browser tests, which need `E2E_BASE_URL`) |
+| Shared package | `cd packages/saas-core && pytest` | **35 passed** (was 28) |
+| Web | `npx eslint .`, `npx tsc --noEmit`, `npx next build`, `npm audit` | clean, exit 0, built, 0 vulnerabilities |
+| Dependency audit | `pip-audit` as CI runs it | main: no known vulnerabilities, 1 ignored (Pillow, documented); service: none |
+| Migrations | `alembic upgrade head` and `alembic check` | no new operations detected |
+| Browser e2e (local) | repo's `tests/e2e` against the production standalone build, the real API, PostgreSQL, a local SMTP sink and a MailHog-compatible shim | **3 passed**: CSP header and nonce, signed-out redirect, full sign-up, organisation, sample check and download flow, with the fixture failing on any CSP violation |
+
+Added in this branch: `tests/test_pattern_safety.py` (6), `packages/saas-core/tests/test_mail_failures.py` (6), two CSP tests in `packages/saas-core/tests/test_auth.py`, and CSP checks in `tests/e2e/test_web_flow.py`.
+
+Evidence worth knowing about:
+
+- **CSP**: injected inline `<script>` and `onerror` markup ran with the policy removed and were blocked with it. An earlier "negative control" that created a script through the DOM was invalid (`'strict-dynamic'` trusts scripts created by trusted code) and was replaced by markup injected into the response.
+- **Mail failures**: four of the six tests fail against the pre-change code. My first version of these tests injected the failing mailer into the wrong object and passed without exercising the failure; counting send attempts in each test exposed that.
+- **Not verified**: Python 3.11 and 3.12 (new `python-compat` CI job, result pending), Firefox and WebKit for the Next.js app, the Docker image build for the CSP change (CI `docker` job), screen-reader behaviour, and the CSP under HTTPS with HSTS.

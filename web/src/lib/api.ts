@@ -28,8 +28,11 @@ const FRIENDLY: Record<string, string> = {
   RESET_PASSWORD_BAD_TOKEN: "This reset link is invalid, expired or already used.",
 };
 
-export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const { json, headers, ...rest } = init;
+export async function api<T = unknown>(
+  path: string,
+  init: RequestInit & { json?: unknown; onHeaders?: (headers: Headers) => void } = {},
+): Promise<T> {
+  const { json, headers, onHeaders, ...rest } = init;
   const h = new Headers(headers);
   h.set("X-CSRF-Protection", "1");
   let body = rest.body;
@@ -50,6 +53,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     if (res.status === 429) message = "Too many attempts. Please wait a minute and try again.";
     throw new ApiError(res.status, message);
   }
+  onHeaders?.(res.headers);
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("content-type") ?? "";
   return (type.includes("json") ? res.json() : res.text()) as Promise<T>;

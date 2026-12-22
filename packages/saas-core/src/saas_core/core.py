@@ -172,6 +172,8 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             return JSONResponse({"detail": "Missing CSRF protection header"}, status_code=403)
 
         response = await call_next(request)
+        if getattr(request.state, "email_delivery_failed", False):
+            response.headers["X-Email-Delivery"] = "failed"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")

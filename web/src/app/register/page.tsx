@@ -9,14 +9,32 @@ import { useAction } from "@/lib/hooks";
 export default function Register() {
   const [form, setForm] = useState({ full_name: "", email: "", password: "" });
   const [done, setDone] = useState(false);
+  const [mailFailed, setMailFailed] = useState(false);
   const { busy, error, run } = useAction();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (await run(() => api("/api/auth/register", { method: "POST", json: form }).then(() => true))) setDone(true);
+    const created = await run(() =>
+      api("/api/auth/register", {
+        method: "POST",
+        json: form,
+        onHeaders: (h) => setMailFailed(h.get("x-email-delivery") === "failed"),
+      }).then(() => true),
+    );
+    if (created) setDone(true);
   }
 
+  if (done && mailFailed)
+    return (
+      <AuthCard title="Account created">
+        <p>
+          Your account for <strong>{form.email}</strong> was created, but we could not send the verification email. Nothing has
+          been sent to you.
+        </p>
+        <p className="small"><Link href="/verify">Request a new verification email</Link> in a few minutes. If it keeps failing, contact support.</p>
+      </AuthCard>
+    );
   if (done)
     return (
       <AuthCard title="Check your email">

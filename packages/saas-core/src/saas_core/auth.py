@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from typing import Any
 
@@ -24,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from saas_core.audit import audit, request_ip
 from saas_core.db import Database
-from saas_core.emailer import Emailer
+from saas_core.emailer import EmailDeliveryError, Emailer
 from saas_core.models import AccessToken, User
 from saas_core.ratelimit import RateLimiter
 from saas_core.settings import CoreSettings
@@ -89,16 +90,24 @@ class Auth:
             async def on_after_register(self, user: User, request: Request | None = None) -> None:
                 audit(self.session, "auth.registered", user_id=user.id, ip=request_ip(request))
                 await self.session.commit()
+                # Only the sign-up response may say that the mail failed: the person is typing their own address.
+                # The resend endpoint must answer identically for known and unknown addresses (no enumeration).
+                self._report_mail_failure = True
                 await self.request_verify(user, request)
 
             async def on_after_request_verify(self, user: User, token: str, request: Request | None = None) -> None:
                 link = f"{settings.app_base_url}/verify?token={token}"
-                await core.emailer.send(
-                    user.email,
-                    "Confirm your e-mail address",
-                    f"Confirm your e-mail address to activate your account:\n\n{link}\n\n"
-                    "The link expires in 24 hours. If you did not sign up, ignore this message.",
-                )
+                try:
+                    await core.emailer.send(
+                        user.email,
+                        "Confirm your e-mail address",
+                        f"Confirm your e-mail address to activate your account:\n\n{link}\n\n"
+                        "The link expires in 24 hours. If you did not sign up, ignore this message.",
+                    )
+                except EmailDeliveryError:
+                    # The account exists and can ask for a new link, so this is not a server error.
+                    if getattr(self, "_report_mail_failure", False) and request is not None:
+                        request.state.email_delivery_failed = True
 
             async def on_after_verify(self, user: User, request: Request | None = None) -> None:
                 audit(self.session, "auth.verified", user_id=user.id, ip=request_ip(request))
@@ -112,12 +121,15 @@ class Auth:
                 link = f"{settings.app_base_url}/reset-password?token={token}"
                 audit(self.session, "auth.password_reset_requested", user_id=user.id, ip=request_ip(request))
                 await self.session.commit()
-                await core.emailer.send(
-                    user.email,
-                    "Reset your password",
-                    f"Use this link to choose a new password:\n\n{link}\n\n"
-                    "The link expires in 1 hour. If you did not ask for this, ignore this message.",
-                )
+                # If mail is down, answer exactly as when the address is unknown: a failure here must not reveal that
+                # the account exists. The emailer has already logged the failure for operators.
+                with contextlib.suppress(EmailDeliveryError):
+                    await core.emailer.send(
+                        user.email,
+                        "Reset your password",
+                        f"Use this link to choose a new password:\n\n{link}\n\n"
+                        "The link expires in 1 hour. If you did not ask for this, ignore this message.",
+                    )
 
             async def on_after_reset_password(self, user: User, request: Request | None = None) -> None:
                 # Revoke every existing session after a password reset.
