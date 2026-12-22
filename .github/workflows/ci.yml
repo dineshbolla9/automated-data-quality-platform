@@ -55,6 +55,16 @@ jobs:
         run: |
           dqp demo
           dqp batch rulesets/demo_manifest.yaml --clean
+      - name: Built wheel installs and runs in a clean environment
+        run: |
+          pip install build==1.6.1 twine==7.0.0
+          python -m build --outdir "$RUNNER_TEMP/dist" .
+          twine check "$RUNNER_TEMP"/dist/*
+          python -m venv "$RUNNER_TEMP/wheelenv"
+          "$RUNNER_TEMP/wheelenv/bin/pip" install "$RUNNER_TEMP"/dist/*.whl
+          mkdir "$RUNNER_TEMP/wheelrun" && cd "$RUNNER_TEMP/wheelrun"
+          "$RUNNER_TEMP/wheelenv/bin/dqp" demo
+          "$RUNNER_TEMP/wheelenv/bin/dqp" profile data/demo/orders.csv > /dev/null
       - name: Data quality gate example (expected to report FAIL, so exit code 2 is accepted)
         run: |
           set +e
