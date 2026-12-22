@@ -120,7 +120,7 @@ curl -F file=@data/demo/customers.csv -F ruleset=customers http://localhost:8000
 ### Docker
 
 ```bash
-docker compose up --build    # API on :8000, UI on :8501, demo data generated in the image
+docker compose up --build    # API on localhost:8000, UI on localhost:8501 (loopback only), demo data generated in the image
 ```
 
 ### Real public data (optional)
