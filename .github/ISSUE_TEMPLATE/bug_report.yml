@@ -1,14 +1,39 @@
 name: Bug report
-description: Something does not work as documented
-labels: [bug]
+description: Report a reproducible problem
+title: "[Bug]: "
+labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: "Thanks for helping improve the project. Remove private data and secrets from examples."
   - type: textarea
-    attributes: {label: What happened, description: "What you did, what you expected and what you saw."}
-    validations: {required: true}
+    id: summary
+    attributes:
+      label: What happened?
+    validations:
+      required: true
   - type: textarea
-    attributes: {label: Steps to reproduce, description: "Commands or clicks. Use sample data, never real personal data."}
-    validations: {required: true}
-  - type: input
-    attributes: {label: Environment, placeholder: "OS, Python or Node version, commit"}
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Run ...\n2. Use ...\n3. Observe ..."
+    validations:
+      required: true
   - type: textarea
-    attributes: {label: Logs, render: text, description: "Remove secrets and personal data first."}
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, install method, and project version.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Minimal logs or example
+      description: Redact personal data, credentials, tokens and customer information.
