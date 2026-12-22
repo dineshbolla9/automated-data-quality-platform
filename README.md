@@ -74,7 +74,7 @@ tools do not produce directly, so a small rule engine on top of Pandera was simp
 
 ## Quick start
 
-Requires Python 3.11+ (tested with 3.13).
+Requires Python 3.12+ (tested with 3.12 and 3.13; Python 3.11 is not supported because the pinned NumPy 2.5 has no 3.11 build).
 
 ```bash
 git clone https://github.com/dineshbolla9/automated-data-quality-platform.git

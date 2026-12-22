@@ -18,7 +18,7 @@ columns:
     allowed_values: [A, B]       # unexpected category detection
     case_sensitive: true
     format: email | uk_postcode | phone | url | uuid | iban
-    pattern: '^C\d{6,8}$'        # regular expression, full match
+    pattern: '^C\d{6,8}$'        # regular expression, full match (max 500 characters; see below)
     min: 0                       # numeric range
     max: 100
     min_length: 1
@@ -92,3 +92,11 @@ datasets:
 ```
 
 All datasets in a manifest are available to each other as foreign-key references.
+
+## Custom `pattern` limits
+
+A `pattern` is checked when the ruleset loads: it must compile and be at most 500 characters, otherwise the ruleset
+is rejected with a clear message (the API answers 422). At run time each value is matched with a 0.5 s limit and
+each rule has a total budget of 10 s plus 50 µs per value (so a column of several million values is fine). A pattern that exceeds either (typically one with nested or overlapping repetition
+such as `(a|aa)+$`) stops validation with an error that names the pattern, instead of hanging the process.
+The built-in `format:` checks are not affected.

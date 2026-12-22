@@ -22,6 +22,7 @@ from datetime import UTC, date, datetime
 import numpy as np
 import pandas as pd
 import pandera.pandas as pa
+import regex
 from pandera.engines import pandas_engine
 
 from dqp.config import (
@@ -62,6 +63,47 @@ FORMATS = {
     # The mod-97 checksum is applied on top in _iban_valid.
     "iban": r"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$",
 }
+
+# Patterns written in a ruleset (`pattern:`) may come from untrusted users and a crafted one can backtrack
+# exponentially. They are matched with the `regex` package, which supports a per-match timeout, inside a
+# total time budget for the rule. Built-in formats above are trusted and use the fast vectorised path.
+PATTERN_VALUE_TIMEOUT_SECONDS = 0.5
+# Total time allowed for one rule: a fixed part plus an allowance per value, so a large file of well-behaved values
+# (about a million per second here) never trips it, while a pattern that is merely slow on many values still does.
+PATTERN_RULE_BUDGET_SECONDS = 10.0
+PATTERN_BUDGET_PER_VALUE_SECONDS = 50e-6
+
+
+class PatternTooSlowError(ValueError):
+    """A ruleset pattern took too long to evaluate; rewrite it to avoid nested or overlapping repetition."""
+
+
+def _matches_user_pattern(text: pd.Series, pattern: str) -> pd.Series:
+    """Boolean series: does each value fully match `pattern`? Missing values do not match."""
+    compiled = regex.compile(pattern)
+    budget = PATTERN_RULE_BUDGET_SECONDS + PATTERN_BUDGET_PER_VALUE_SECONDS * len(text)
+    deadline = time.monotonic() + budget
+    seen: dict[str, bool] = {}
+
+    def matches(value: object) -> bool:
+        if not isinstance(value, str):
+            return False
+        if value in seen:
+            return seen[value]
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise PatternTooSlowError(f"pattern {pattern!r} used more than {budget:.0f}s for {len(text):,} values; simplify it")
+        try:
+            matched = compiled.fullmatch(value, timeout=min(PATTERN_VALUE_TIMEOUT_SECONDS, remaining)) is not None
+        except TimeoutError as exc:
+            raise PatternTooSlowError(
+                f"pattern {pattern!r} took longer than {PATTERN_VALUE_TIMEOUT_SECONDS:g}s on one value (catastrophic backtracking); "
+                "rewrite it without nested or overlapping repetition"
+            ) from exc
+        seen[value] = matched
+        return matched
+
+    return text.map(matches).astype(bool)
 
 
 def _iban_valid(value: str) -> bool:
@@ -344,6 +386,8 @@ def _column_checks(df: pd.DataFrame, present: pd.DataFrame, rs: RuleSet, parsed:
                 # IBANs are commonly printed in groups of four; compare them compact and upper-case.
                 text = stripped.str.replace(" ", "", regex=False).str.upper()
                 bad = has & ~text.map(lambda v: isinstance(v, str) and _iban_valid(v)).astype(bool)
+            elif spec.pattern and not spec.format:
+                bad = has & ~_matches_user_pattern(stripped, spec.pattern)
             else:
                 text = stripped if spec.format != "uk_postcode" else stripped.str.upper()
                 bad = has & ~text.str.fullmatch(pattern, flags=0 if spec.format != "email" else re.IGNORECASE, na=False)

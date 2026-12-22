@@ -1,5 +1,7 @@
 # Final execution report
 
+> **Update, 2026-12-22 (after PR #21 was merged):** PR #22 closes several items below: the rule-regex timeout, a Content-Security-Policy for the web app and service API, handling of mail-delivery failures, and the Python support floor. That last one was settled by evidence: CI showed Python 3.11 cannot install the pinned NumPy, so the floor is now 3.12. The text below is the report as it stood at merge; see `docs/DECISIONS.md` and `docs/TEST_RESULTS.md` for the current state.
+
 **Repository:** [dineshbolla9/automated-data-quality-platform](https://github.com/dineshbolla9/automated-data-quality-platform)
 **Branch:** `docs/open-source-launch-kit` · **Pull request:** [#21](https://github.com/dineshbolla9/automated-data-quality-platform/pull/21) · **Date:** 2026-12-22
 **Nothing was merged, tagged, released, published to PyPI, or posted anywhere.**

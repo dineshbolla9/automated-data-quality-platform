@@ -17,7 +17,7 @@ The goal is real users and contributors, earned by being useful and easy to try.
 1. Merge PR #21 after CI is green on its final commit.
 2. Resolve the PyPI name question, or keep the install instructions as a source install and say so.
 3. Check the repository page as a stranger would: description, topics, website link, README top, a first-run path of fewer than five commands. (Descriptions, topics and the website link were already set earlier; re-check them.)
-4. Label three or four small, well-scoped issues `good first issue` with enough detail to start. Candidates from the open findings in [ENGINEERING_AUDIT.md](ENGINEERING_AUDIT.md): Python 3.11 and 3.12 in the CI matrix, a `Content-Security-Policy` for the web app, a rule-regex timeout, an `httpx2` test-client migration. Write each as a real task you would review, not a placeholder.
+4. Label three or four small, well-scoped issues `good first issue` with enough detail to start. Candidates from the open findings in [ENGINEERING_AUDIT.md](ENGINEERING_AUDIT.md) and [SECURITY_REVIEW.md](SECURITY_REVIEW.md): an `httpx2` test-client migration (a Starlette deprecation warning in the tests), moving the web app's inline `style` props to CSS classes so `style-src` can drop `'unsafe-inline'`, a Content-Security-Policy for the Streamlit app and the demo API, pinning Docker base images by digest, and a CSP violation-report endpoint. (The CI Python matrix, the web CSP and the rule-regex timeout from the earlier list are done in PR #22.) Write each as a real task you would review, not a placeholder.
 5. Turn on GitHub Discussions only if you will answer them; `DISCUSSIONS.md` already exists from PR #21.
 
 ## Channels, in order of expected value

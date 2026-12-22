@@ -13,7 +13,7 @@ Ready to merge as a source release. **Not ready to publish to PyPI as `dqp`** be
 | 1 | **PyPI name collision.** `https://pypi.org/pypi/dqp/json` returns 200: `dqp` is an unrelated project ("Cache iterator values to disk using msgpack", version 0.1.1, by another author). Uploading would fail, and `pip install dqp` installs the wrong software today. `automated-data-quality-platform` returned 404 (free) on 2026-12-22; availability can change. | **Needs your decision.** Renaming only the distribution (`[project].name`) is enough: the import package and the `dqp` command can stay. The README does not tell anyone to `pip install dqp`, so nothing documented is wrong today |
 | 2 | Pillow CVE-2026-137940 has no patched release | **Blocked upstream.** Documented and guarded; see [security-exceptions.md](security-exceptions.md) |
 | 3 | CI on the final commit | Observed green on `949a70f` ([run #38](https://github.com/dineshbolla9/automated-data-quality-platform/actions/runs/51054097547): `test`, `web`, `docker`, `e2e` all succeeded). Re-check on whatever commit you actually merge |
-| 4 | Python support: `>=3.11` is declared, only 3.13 is tested | Open. Add a CI matrix or raise the floor |
+| 4 | Python support: `>=3.11` is declared, only 3.13 is tested | Fixed: floor raised to 3.12 after CI showed 3.11 cannot install the pinned NumPy. 3.12 passes in CI |
 | 5 | Version number. The package says `1.0.0`; this branch changes packaging behaviour | Your call. A patch release (`1.0.1`) fits the changes below |
 
 ## Checklist
