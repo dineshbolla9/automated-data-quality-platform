@@ -68,7 +68,10 @@ FORMATS = {
 # exponentially. They are matched with the `regex` package, which supports a per-match timeout, inside a
 # total time budget for the rule. Built-in formats above are trusted and use the fast vectorised path.
 PATTERN_VALUE_TIMEOUT_SECONDS = 0.5
+# Total time allowed for one rule: a fixed part plus an allowance per value, so a large file of well-behaved values
+# (about a million per second here) never trips it, while a pattern that is merely slow on many values still does.
 PATTERN_RULE_BUDGET_SECONDS = 10.0
+PATTERN_BUDGET_PER_VALUE_SECONDS = 50e-6
 
 
 class PatternTooSlowError(ValueError):
@@ -78,7 +81,8 @@ class PatternTooSlowError(ValueError):
 def _matches_user_pattern(text: pd.Series, pattern: str) -> pd.Series:
     """Boolean series: does each value fully match `pattern`? Missing values do not match."""
     compiled = regex.compile(pattern)
-    deadline = time.monotonic() + PATTERN_RULE_BUDGET_SECONDS
+    budget = PATTERN_RULE_BUDGET_SECONDS + PATTERN_BUDGET_PER_VALUE_SECONDS * len(text)
+    deadline = time.monotonic() + budget
     seen: dict[str, bool] = {}
 
     def matches(value: object) -> bool:
@@ -88,7 +92,7 @@ def _matches_user_pattern(text: pd.Series, pattern: str) -> pd.Series:
             return seen[value]
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise PatternTooSlowError(f"pattern {pattern!r} used more than {PATTERN_RULE_BUDGET_SECONDS:g}s in total; simplify it")
+            raise PatternTooSlowError(f"pattern {pattern!r} used more than {budget:.0f}s for {len(text):,} values; simplify it")
         try:
             matched = compiled.fullmatch(value, timeout=min(PATTERN_VALUE_TIMEOUT_SECONDS, remaining)) is not None
         except TimeoutError as exc:

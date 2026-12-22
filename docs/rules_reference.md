@@ -97,6 +97,6 @@ All datasets in a manifest are available to each other as foreign-key references
 
 A `pattern` is checked when the ruleset loads: it must compile and be at most 500 characters, otherwise the ruleset
 is rejected with a clear message (the API answers 422). At run time each value is matched with a 0.5 s limit and
-each rule has a 10 s total budget. A pattern that exceeds either (typically one with nested or overlapping repetition
+each rule has a total budget of 10 s plus 50 µs per value (so a column of several million values is fine). A pattern that exceeds either (typically one with nested or overlapping repetition
 such as `(a|aa)+$`) stops validation with an error that names the pattern, instead of hanging the process.
 The built-in `format:` checks are not affected.

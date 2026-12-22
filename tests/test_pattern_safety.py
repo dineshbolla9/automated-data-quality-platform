@@ -44,8 +44,17 @@ def test_catastrophic_pattern_is_stopped_not_hung(monkeypatch):
 
 def test_total_budget_is_enforced(monkeypatch):
     monkeypatch.setattr(engine, "PATTERN_RULE_BUDGET_SECONDS", 0.0)
+    monkeypatch.setattr(engine, "PATTERN_BUDGET_PER_VALUE_SECONDS", 0.0)
     with pytest.raises(PatternTooSlowError, match="used more than"):
         _matches_user_pattern(pd.Series(["abc"]), r"^abc$")
+
+
+def test_budget_grows_with_the_number_of_values(monkeypatch):
+    # No fixed allowance at all: only the per-value allowance keeps a large, well-behaved column from being rejected.
+    monkeypatch.setattr(engine, "PATTERN_RULE_BUDGET_SECONDS", 0.0)
+    monkeypatch.setattr(engine, "PATTERN_BUDGET_PER_VALUE_SECONDS", 1.0)
+    text = pd.Series([f"C{i:07d}" for i in range(2000)])
+    assert _matches_user_pattern(text, r"^C\d{7}$").all()
 
 
 def test_end_to_end_validate_flags_bad_values():
