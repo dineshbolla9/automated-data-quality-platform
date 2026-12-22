@@ -13,8 +13,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+import regex
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+MAX_PATTERN_LENGTH = 500
 
 
 class Severity(StrEnum):
@@ -52,6 +55,24 @@ class ColumnSpec(_Strict):
     not_in_future: bool = False
     severity: Severity | None = None  # overrides the default for every check on this column
     description: str | None = None
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern_is_usable(cls, value: str | None) -> str | None:
+        """Rulesets can come from untrusted users, so reject patterns that are invalid or unreasonably long.
+
+        Catastrophic backtracking cannot be detected reliably by inspecting a pattern; it is bounded at run time
+        instead (see `dqp.engine.PATTERN_VALUE_TIMEOUT_SECONDS`).
+        """
+        if value is None:
+            return value
+        if len(value) > MAX_PATTERN_LENGTH:
+            raise ValueError(f"pattern is {len(value)} characters; the limit is {MAX_PATTERN_LENGTH}")
+        try:
+            regex.compile(value)
+        except regex.error as exc:
+            raise ValueError(f"pattern is not a valid regular expression: {exc}") from exc
+        return value
 
 
 class UniqueKeyRule(_Strict):
