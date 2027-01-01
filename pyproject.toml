@@ -15,23 +15,23 @@ maintainers = [{ name = "dineshbolla9" }]
 # Minimums are the versions CI tests with (see requirements.txt, which pins them exactly);
 # the caps stop a future major release from being picked up untested.
 dependencies = [
-    "numpy>=2.5.5,<3",
+    "numpy>=2.6.0,<3",
     "pandas>=3.1.2,<4",
-    "pandera>=0.36.0,<1",
+    "pandera>=0.37.1,<1",
     "polars>=2.2.0,<3",
     "pyarrow>=26.0.1,<27",
     "pydantic>=2.14.4,<3",
-    "PyYAML>=6.0.4,<7",
-    "regex>=2026.12.19,<2027",
+    "PyYAML>=6.0.5,<7",
+    "regex>=2026.12.31,<2027",
     "openpyxl>=3.1.5,<4",
-    "XlsxWriter>=3.3.5,<4",
+    "XlsxWriter>=3.3.7,<4",
 ]
 
 [project.optional-dependencies]
 # `pip install "dqp[api]"` for dqp.api (single-tenant FastAPI app); `dqp[ui]` for app/streamlit_app.py.
 # The multi-tenant web service has more dependencies: see requirements-service.txt.
-api = ["fastapi>=0.167.0,<1", "uvicorn>=0.56.0,<1", "python-multipart>=0.0.34,<1"]
-ui = ["streamlit>=1.68.0,<2", "plotly>=7.2.0,<8"]
+api = ["fastapi>=0.170.1,<1", "uvicorn>=0.58.0,<1", "python-multipart>=0.0.37,<1"]
+ui = ["streamlit>=1.69.0,<2", "plotly>=7.3.0,<8"]
 
 [project.urls]
 Repository = "https://github.com/dineshbolla9/automated-data-quality-platform"
